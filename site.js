@@ -19,10 +19,10 @@ document.querySelectorAll('.deck').forEach(function(d){
   // hero letters
   var h=document.querySelector('.hero h1');
   if(h){var i=0;h.querySelectorAll('.a,.d').forEach(function(sp){var t=sp.textContent;sp.textContent='';t.split('').forEach(function(c){var e=document.createElement('span');e.className='ch';e.style.setProperty('--i',i++);e.textContent=c;sp.appendChild(e)})});
-    var hero=document.querySelector('.hero');[[-40,'12%',160,'8%'],[260,'60%',110,'0%'],[0,'80%',70,'30%']].forEach(function(p,k){var b=document.createElement('span');b.className='blob';b.style.cssText='width:'+p[2]+'px;height:'+p[2]+'px;top:'+(k*18+10)+'%;left:'+p[1]+';animation-delay:'+(-k*4)+'s';hero.appendChild(b)})}
-  // stars
+  }
+  // stars: static dots, no looping motion
   var art=document.querySelector('.art');
-  if(art){for(var k=0;k<22;k++){var s=document.createElement('span');s.className='star';s.style.cssText='left:'+(Math.random()*100)+'%;top:'+(Math.random()*100)+'%;--t:'+(2+Math.random()*4)+'s;--w:'+(-Math.random()*5)+'s';art.appendChild(s)}}
+  if(art){for(var k=0;k<22;k++){var s=document.createElement('span');s.className='star';s.style.cssText='left:'+(Math.random()*100)+'%;top:'+(Math.random()*100)+'%';art.appendChild(s)}}
   // route lengths
   document.querySelectorAll('.route polyline.route').forEach(function(p){var L=p.getTotalLength?p.getTotalLength():1200;p.style.setProperty('--len',L)});
   document.querySelectorAll('.route svg').forEach(function(svg){var n=0;svg.querySelectorAll('.stop,.st,.sub,.pin,.pinsc,.pindot,.ring,.spur').forEach(function(e){if(e.classList.contains('stop')||e.classList.contains('ring'))n++;e.style.setProperty('--sd',(.15+n*.2)+'s')})});
@@ -32,6 +32,7 @@ document.querySelectorAll('.deck').forEach(function(d){
   els.forEach(function(e){var sibs=e.parentNode?[].indexOf.call(e.parentNode.children,e):0;e.setAttribute('data-r','');e.style.setProperty('--d',Math.min(sibs,3)*.05+'s')});
   document.querySelectorAll('.rank li').forEach(function(li,k){li.style.setProperty('--k',k)});
   function counter(el){}
+  if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('in')});return}
   var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;var e=en.target;e.classList.add('in');io.unobserve(e);e.querySelectorAll&&e.querySelectorAll('.numbers b').forEach(counter);if(e.parentNode&&e.parentNode.classList.contains('numbers'))counter(e.querySelector('b'))})},{threshold:0.01,rootMargin:'0px 0px 400px 0px'});
   els.forEach(function(e){io.observe(e)});
 })();
