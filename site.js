@@ -30,7 +30,7 @@ document.querySelectorAll('.deck').forEach(function(d){
   var els=[].slice.call(document.querySelectorAll(sel));
   els.forEach(function(e){var sibs=e.parentNode?[].indexOf.call(e.parentNode.children,e):0;e.setAttribute('data-r','');e.style.setProperty('--d',Math.min(sibs,6)*.09+'s')});
   document.querySelectorAll('.rank li').forEach(function(li,k){li.style.setProperty('--k',k)});
-  function counter(el){var m=el.textContent.match(/^(\d+)/);if(!m||rm)return;var end=+m[1],t0=performance.now();(function f(t){var p=Math.min(1,(t-t0)/1200);el.textContent=Math.round(end*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(f);else el.textContent=end})(t0)}
+  function counter(el){}
   var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;var e=en.target;e.classList.add('in');io.unobserve(e);e.querySelectorAll&&e.querySelectorAll('.numbers b').forEach(counter);if(e.parentNode&&e.parentNode.classList.contains('numbers'))counter(e.querySelector('b'))})},{threshold:.15,rootMargin:'0px 0px -6% 0px'});
   els.forEach(function(e){io.observe(e)});
 })();
