@@ -159,3 +159,19 @@ main{position:relative;z-index:0}
 @keyframes float{50%{transform:translateY(-9px)}}
 .g1 figure,.g1{will-change:transform}
 @media(prefers-reduced-motion:reduce){.js [data-r],.js .ch,.js .tag,.js .sticker{opacity:1!important;transform:none!important;animation:none!important;clip-path:none!important}.js .rank li i,.js .sc::after{transform:none!important}.route .route{stroke-dasharray:none;stroke-dashoffset:0}.route *{opacity:1!important}.star,.blob,.g1 img,.route .ring{animation:none!important}}
+
+/* toned-down motion */
+.js [data-r]{transform:translateY(14px) rotate(var(--r,0deg));transition:opacity .45s ease,transform .5s ease;transition-delay:var(--d,0s)}
+.js [data-r].in{transform:rotate(var(--r,0deg))}
+.js .ch{animation:drop .5s ease forwards;animation-delay:calc(.05s + var(--i)*.035s);transform:translateY(.25em)}
+.js .tag{animation:write 1s .7s ease forwards}
+.js .sticker{animation:pop .4s 1.1s ease forwards}
+@keyframes pop{from{opacity:0;transform:rotate(var(--r)) scale(.8)}to{opacity:1;transform:rotate(var(--r)) scale(1)}}
+.blob{display:none}
+.route.in .ring{animation:none}
+.route.in .route{transition:stroke-dashoffset 1.4s ease}
+.route .stop,.route .st,.route .sub,.route .pin,.route .pinsc,.route .pindot,.route .ring{transition-duration:.35s}
+.g1 img{animation:none}
+.js .rank li i{transition-duration:.7s;transition-delay:calc(.1s + var(--k,0)*.05s)}
+.js .sc::after{transition:transform .6s .15s ease}
+.star{animation-duration:calc(var(--t)*1.6)}
