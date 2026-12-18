@@ -1,4 +1,4 @@
-# Tang Yan Sheng, portfolio
+# Tang Yan Sheng's Portfolio
 
 Personal portfolio website of Tang Yan Sheng, business student at Singapore Polytechnic.
 
