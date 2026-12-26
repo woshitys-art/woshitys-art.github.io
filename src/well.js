@@ -11,7 +11,7 @@ import {
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
-import { projects, books } from './data.js';
+import { projects, books, shelves } from './data.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
 
@@ -292,10 +292,11 @@ function startWell() {
   const pageMat = new MeshStandardMaterial({ color: 0xe8dfcc, roughness: 0.9 });
   const fillerCols = [0x3b3328, 0x2b3542, 0x4a2c2c, 0x2f3d33, 0x51432c, 0x3a3046, 0x5a4a36, 0x23303a];
   const frnd = mulberry(99);
-  // two rows: four of your books first, then ordinary books to fill the shelf
+  // two labelled rows: experiences on top, certificates below; ordinary books fill the rest
   [2, 1].forEach((row, r) => {
     let cx = -SHW / 2 + 0.05;
-    const mine = books.slice(r * 4, r * 4 + 4);
+    const mine = books.filter((b) => b.shelf === shelves[r].id);
+    shelf.add(shelfLabel(shelves[r].label, levels[row + 1] - 0.055, SHD / 2 + 0.012));
     let n = 0;
     while (cx < SHW / 2 - 0.1) {
       const b = mine[n];
@@ -911,6 +912,25 @@ function aimProjector(proj, aim, dt) {
   }
   pos.needsUpdate = true;
   beam.geometry.computeBoundingSphere();
+}
+
+// a small brass plate with the row's name, hung under the board above it
+function shelfLabel(text, y, z) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+  const g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 0, 96);
+  lg.addColorStop(0, '#d9b46a'); lg.addColorStop(1, '#a5813f');
+  g.fillStyle = lg; g.fillRect(0, 0, 512, 96);
+  g.strokeStyle = 'rgba(60,40,10,.6)'; g.lineWidth = 4; g.strokeRect(8, 8, 496, 80);
+  g.fillStyle = '#2a1c08'; g.font = '700 56px "Big Shoulders", "Arial Narrow", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text.toUpperCase(), 256, 52);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
+  const m = new Mesh(new PlaneGeometry(0.62, 0.116), new MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.5 }));
+  m.position.set(0, y, z);
+  // fonts may still be loading; redraw once they are ready
+  document.fonts?.ready.then(() => { g.fillStyle = lg; g.fillRect(0, 0, 512, 96); g.strokeRect(8, 8, 496, 80); g.fillStyle = '#2a1c08'; g.fillText(text.toUpperCase(), 256, 52); t.needsUpdate = true; });
+  return m;
 }
 
 function buildTape(color, [big, small]) {

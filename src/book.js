@@ -6,7 +6,11 @@
 //   open     the book opens; drag a page corner (or use the arrows) to turn
 //            pages, and switch on the highlighter to mark a page.
 // Built with CSS 3D so it stays light next to the WebGL well.
-import { books } from './data.js';
+import { books as allBooks, shelves } from './data.js';
+
+let shelfId = shelves[0].id;
+let books = allBooks.filter((b) => b.shelf === shelfId);
+let moved = false;
 
 const PAGE_W = () => (innerWidth < 700
   ? Math.min(160, (innerWidth - 48) / 2)
@@ -23,6 +27,8 @@ function dims(i) {
   return { h: 1 + r(1) * 0.14, t: 0.15 + r(2) * 0.09 };
 }
 
+const kindOf = (b) => (shelves.find((s) => s.id === b.shelf)?.label || '').replace(/s$/, '');
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -37,7 +43,7 @@ function coverFace(b, cls = 'face front') {
     const img = el('img'); img.src = b.cover; img.alt = ''; img.draggable = false;
     f.append(img);
   } else {
-    f.append(el('span', 'kind', 'Certificate'), el('strong', '', b.title), el('span', 'yr', b.year));
+    f.append(el('span', 'kind', kindOf(b)), el('strong', '', b.title), el('span', 'yr', b.year));
   }
   return f;
 }
@@ -64,6 +70,7 @@ function build() {
       <span class="lib-hint" aria-hidden="true"></span>
       <button class="icon-btn lib-close" type="button" aria-label="Close the library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
+    <div class="lib-tabs" role="tablist" aria-label="Shelves"></div>
     <div class="lib-rail" aria-hidden="true"><div class="rail-in"></div></div>
     <div class="lib-row" role="listbox" aria-label="Books" tabindex="0"><div class="row-in"></div></div>
     <div class="lib-foot">
@@ -99,29 +106,14 @@ function build() {
   count = dlg.querySelector('.lib-count');
   hiBtn = dlg.querySelector('.hi');
 
-  books.forEach((b, i) => {
-    const t = el('button', 'rail-t', b.title);
-    t.type = 'button'; t.tabIndex = -1;
-    t.addEventListener('click', () => select(i));
-    rail.append(t);
-    const slot = el('div', 'slot');
-    slot.setAttribute('role', 'option');
-    slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
-    slot.append(box(b, i));
-    slot.addEventListener('click', () => { if (moved) return; i === active ? setView('details') : select(i); });
-    track.append(slot);
+  shelves.forEach((sh) => {
+    const t = el('button', 'lib-tab', sh.label);
+    t.type = 'button'; t.dataset.shelf = sh.id;
+    t.setAttribute('role', 'tab');
+    t.addEventListener('click', () => { setShelf(sh.id); select(0); });
+    dlg.querySelector('.lib-tabs').append(t);
   });
-  // plain books either side so the row reads as a full shelf
-  const filler = (k) => {
-    const f = el('div', 'slot filler');
-    f.setAttribute('aria-hidden', 'true');
-    f.dataset.k = k;
-    const bx = box({ title: '', year: '', color: FILL[Math.abs(k) % FILL.length] }, 20 + k);
-    f.append(bx);
-    return f;
-  };
-  for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
-  row.prepend(el('div', 'plank'));
+  fillShelf();
 
   dlg.querySelector('.lib-close').addEventListener('click', () => dlg.close());
   dlg.querySelector('.lib-back').addEventListener('click', back);
@@ -163,7 +155,7 @@ function build() {
     const now = performance.now();
     if (Math.abs(acc) > 60 && now - wheelT > 140) { select(active + Math.sign(acc)); acc = 0; wheelT = now; }
   }, { passive: false });
-  let moved = false, sx = 0, down = false;
+  let sx = 0, down = false;
   row.addEventListener('pointerdown', (e) => { down = true; moved = false; sx = e.clientX; });
   addEventListener('pointermove', (e) => {
     if (!down || view !== 'row') return;
@@ -174,6 +166,45 @@ function build() {
 
   setupTomeDrag();
   addEventListener('resize', () => { if (dlg.open) { layoutRow(); sizeTome(); } });
+}
+
+// lay the chosen shelf's books (and plain fillers) into the row and the title rail
+function fillShelf() {
+  rail.replaceChildren();
+  track.replaceChildren();
+  row.querySelector('.plank')?.remove();
+  books.forEach((b, i) => {
+    const t = el('button', 'rail-t', b.title);
+    t.type = 'button'; t.tabIndex = -1;
+    t.addEventListener('click', () => select(i));
+    rail.append(t);
+    const slot = el('div', 'slot');
+    slot.setAttribute('role', 'option');
+    slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
+    slot.append(box(b, i));
+    slot.addEventListener('click', () => { if (moved) return; i === active ? setView('details') : select(i); });
+    track.append(slot);
+  });
+  // plain books either side so the row reads as a full shelf
+  const filler = (k) => {
+    const f = el('div', 'slot filler');
+    f.setAttribute('aria-hidden', 'true');
+    f.dataset.k = k;
+    const bx = box({ title: '', year: '', color: FILL[Math.abs(k) % FILL.length] }, 20 + k);
+    f.append(bx);
+    return f;
+  };
+  for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
+  row.prepend(el('div', 'plank'));
+  dlg.querySelectorAll('.lib-tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.shelf === shelfId));
+}
+
+function setShelf(id) {
+  if (id === shelfId && track.children.length) return;
+  shelfId = id;
+  books = allBooks.filter((b) => b.shelf === shelfId);
+  active = 0;
+  fillShelf();
 }
 
 // ---------- row ----------
@@ -202,6 +233,7 @@ function layoutRow() {
   rail.style.transform = `translateX(${rail.parentElement.clientWidth / 2 - (t.offsetLeft + t.offsetWidth / 2)}px)`;
   [...rail.children].forEach((r, i) => r.classList.toggle('on', i === active));
   const b = books[active];
+  if (!b) return;
   footTitle.textContent = `${b.title} · ${b.year}`;
   dlg.style.setProperty('--tint', b.color);
 }
@@ -226,11 +258,11 @@ function pageFace(b, p, side) {
   f.style.setProperty('--c', b.color);
   if (p.kind === 'inside') {
     f.classList.add('inside');
-    f.append(el('span', 'kind', 'Certificates and events'), el('strong', '', b.title), el('p', '', b.note), el('span', 'yr', b.year));
+    f.append(el('span', 'kind', kindOf(b)), el('strong', '', b.title), el('p', '', b.note), el('span', 'yr', b.year));
   } else if (p.kind === 'cert') {
     f.classList.add('paper');
     if (b.cover) { const img = el('img'); img.src = b.cover; img.alt = `Certificate: ${b.title}`; img.draggable = false; f.append(img); }
-    else { const s = el('div', 'slot'); s.append(el('span', '', 'Certificate'), el('small', '', 'Add the scan as the book cover in src/data.js')); f.append(s); }
+    else { const s = el('div', 'slot'); s.append(el('span', '', b.shelf === 'experience' ? 'Main photo' : 'Certificate'), el('small', '', 'Set it as the book cover in src/data.js')); f.append(s); }
   } else if (p.kind === 'photo') {
     f.classList.add('paper');
     const img = el('img'); img.src = p.src; img.alt = p.caption || b.title; img.draggable = false; img.loading = 'lazy';
@@ -422,7 +454,7 @@ function setView(v) {
   if (v === 'details' && view === 'row') {
     buildTome();
     const b = books[active];
-    panel.querySelector('.lab').textContent = `Certificate or event · ${b.year}`;
+    panel.querySelector('.lab').textContent = `${kindOf(b)} · ${b.year}`;
     panel.querySelector('h2').textContent = b.title;
     panel.querySelector('.note').textContent = b.note;
     spin = { x: -8, y: -24 };
@@ -451,6 +483,8 @@ function back() {
 export function openBook(id, { closed } = {}) {
   if (!dlg) build();
   onClose = closed || null;
+  const want = allBooks.find((b) => b.id === id);
+  setShelf(want ? want.shelf : shelfId);
   const i = books.findIndex((b) => b.id === id);
   active = i < 0 ? 0 : i;
   view = 'row';

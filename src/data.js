@@ -77,13 +77,19 @@ export const contact = {
 // photos with a caption each, e.g.
 //   photos: [{ src: 'img/books/maritime/1.jpg', caption: 'At the M.O.L. booth' }]
 // Books with no photos show labelled empty pages.
+// `shelf` puts a book on the Experiences shelf or the Certificates shelf.
+export const shelves = [
+  { id: 'experience', label: 'Experiences' },
+  { id: 'certificate', label: 'Certificates' },
+];
+
 export const books = [
-  { id: 'maritime', title: 'Singapore Maritime Week', year: '2026', color: '#1f4e79', cover: null, note: 'Industry attendee. Spoke with shipping lines, classification societies and maritime start-ups.', photos: [] },
-  { id: 'lex', title: 'LeX Vietnam field research', year: '2026', color: '#7a3b1d', cover: null, note: 'Two weeks in a sugar-making village near Da Nang, mapping production from cane to product.', photos: [] },
-  { id: 'policy', title: 'Youth Policy Competition, 2nd place', year: '2026', color: '#5b1f2e', cover: null, note: 'Team of four. Youth online safety framework, defended in a live Q&A.', photos: [] },
-  { id: 'asean', title: 'Youth Model ASEAN, Lao PDR', year: '2026', color: '#24503f', cover: null, note: 'Delegate for Lao PDR on ASEAN\'s ageing population, plus an AWS industry visit.', photos: [] },
-  { id: 'mos', title: 'MOS Expert: Excel', year: '2026', color: '#1d6b45', cover: null, note: 'Microsoft Office Specialist Expert certification, Microsoft 365 Apps.', photos: [] },
-  { id: 'vietnamese', title: 'Vietnamese Breakthrough Module', year: '2026', color: '#8a6a1d', cover: null, note: 'Temasek Polytechnic language module.', photos: [] },
-  { id: 'rpst', title: 'RP and ST Logistics supply chain lab', year: '2025', color: '#3d3f7a', cover: null, note: 'Industry tour: RFID, IoT dashboards and smart racks for live inventory.', photos: [] },
-  { id: 'spot', title: 'SPOT Programme and Ambassador', year: '2025', color: '#6b2d6b', cover: null, note: 'Singapore Polytechnic Outstanding Talent programme; ambassador at SP events.', photos: [] },
+  { id: 'maritime', shelf: 'experience', title: 'Singapore Maritime Week', year: '2026', color: '#1f4e79', cover: null, note: 'Industry attendee. Spoke with shipping lines, classification societies and maritime start-ups.', photos: [] },
+  { id: 'lex', shelf: 'experience', title: 'LeX Vietnam field research', year: '2026', color: '#7a3b1d', cover: null, note: 'Two weeks in a sugar-making village near Da Nang, mapping production from cane to product.', photos: [] },
+  { id: 'policy', shelf: 'experience', title: 'Youth Policy Competition, 2nd place', year: '2026', color: '#5b1f2e', cover: null, note: 'Team of four. Youth online safety framework, defended in a live Q&A.', photos: [] },
+  { id: 'asean', shelf: 'experience', title: 'Youth Model ASEAN, Lao PDR', year: '2026', color: '#24503f', cover: null, note: 'Delegate for Lao PDR on ASEAN\'s ageing population, plus an AWS industry visit.', photos: [] },
+  { id: 'mos', shelf: 'certificate', title: 'MOS Expert: Excel', year: '2026', color: '#1d6b45', cover: null, note: 'Microsoft Office Specialist Expert certification, Microsoft 365 Apps.', photos: [] },
+  { id: 'vietnamese', shelf: 'certificate', title: 'Vietnamese Breakthrough Module', year: '2026', color: '#8a6a1d', cover: null, note: 'Temasek Polytechnic language module.', photos: [] },
+  { id: 'rpst', shelf: 'experience', title: 'RP and ST Logistics supply chain lab', year: '2025', color: '#3d3f7a', cover: null, note: 'Industry tour: RFID, IoT dashboards and smart racks for live inventory.', photos: [] },
+  { id: 'spot', shelf: 'experience', title: 'SPOT Programme and Ambassador', year: '2025', color: '#6b2d6b', cover: null, note: 'Singapore Polytechnic Outstanding Talent programme; ambassador at SP events.', photos: [] },
 ];
