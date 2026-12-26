@@ -980,7 +980,10 @@ function startWell() {
     const set = (v) => {
       if (v === on) return;
       on = v; if (v) t0 = performance.now();
-      box.classList.toggle('on', v); landing.classList.toggle('guided', v); btn.setAttribute('aria-pressed', String(v));
+      box.classList.toggle('on', v); landing.classList.toggle('guided', v); btn.classList.toggle('open', v);
+      btn.lastElementChild.textContent = v ? 'Hide instructions' : 'Show instructions';
+      // a short pulse as the labels fade, so it is clear where they went
+      if (!v && landed) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
     };
     btn.addEventListener('click', () => set(!on));
     // the lit screen nearest the middle of the lower row
