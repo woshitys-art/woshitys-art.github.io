@@ -15,6 +15,9 @@ let stay = false;
 try { stay = !!sessionStorage.getItem(KEY); } catch { /* private mode: ask again */ }
 function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } catch { /* fine */ } }
 
+// the other page, open on top of this one (see `go`), and whether this page is the one on top
+let over = null, back = null;
+const inside = window !== parent && typeof parent.closeOver === 'function';
 let ours = false;                 // this page is full screen because of us
 async function turn() {
   try {
@@ -35,13 +38,14 @@ async function turn() {
 }
 function release() {
   ours = false;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  const doc = (inside ? parent : window).document;
+  if (doc.fullscreenElement) doc.exitFullscreen().catch(() => {});
 }
 // leaving full screen by hand is an answer too; a page change is not
 document.addEventListener('fullscreenchange', () => {
   if (document.fullscreenElement || !ours) return;
   ours = false;
-  setTimeout(() => { if (!document.hidden && !document.querySelector('.leaving')) stayUpright(); }, 300);
+  setTimeout(() => { if (!document.hidden && (over || !document.querySelector('.leaving'))) stayUpright(); }, 300);
 });
 
 let card, answered;
@@ -85,6 +89,44 @@ export async function turnFirst() {
   if (canTurn() && await turn()) return;
   await ask();
 }
+
+// ---------- between the room and the hallway ----------
+// A page change always ends full screen, and the phone would flip upright and have to ask again.
+// So while the screen is held sideways, the other page opens on top of this one instead, and
+// going back only takes it away. Everywhere else this is an ordinary link.
+const pageOf = (url) => url.pathname.split('/').pop() || 'index.html';
+/** Go to the other page. `onBack` puts this one right again if it was only covered. */
+export function go(href, onBack) {
+  const url = new URL(href, location.href);
+  if (inside) { parent.closeOver(url.hash); return; }
+  if (!ours || !document.fullscreenElement) { location.href = href; return; }
+  back = onBack;
+  over = document.createElement('iframe');
+  over.className = 'over'; over.allow = 'fullscreen'; over.title = pageOf(url) === 'art.html' ? 'Art gallery' : 'The room';
+  over.src = href;
+  over.addEventListener('load', () => over?.contentWindow.focus());
+  document.body.append(over);
+  history.pushState({ over: true }, '');        // so the phone's back button comes back here
+}
+/** True while the other page covers this one: nothing here needs drawing. */
+export const isCovered = () => !!over;
+window.closeOver = (hash = '') => {
+  if (!over) return;
+  over.remove(); over = null;
+  if (history.state?.over) history.replaceState(null, '');
+  back?.(); back = null;
+  if (hash && hash !== '#fall-end') location.hash = hash;
+};
+addEventListener('popstate', () => { if (over && !history.state?.over) window.closeOver(); });
+// ordinary links between the two pages follow the same rule, and links out leave both behind
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return;
+  const url = new URL(a.href);
+  if (url.origin !== location.origin) { if (inside && url.protocol.startsWith('http')) a.target = '_top'; return; }
+  if (!['index.html', 'art.html'].includes(pageOf(url)) || pageOf(url) === pageOf(location)) return;
+  if (inside || (ours && document.fullscreenElement)) { e.preventDefault(); go(a.href); }
+});
 
 // the plain version is an ordinary upright page
 if (phone) addEventListener('hashchange', () => {

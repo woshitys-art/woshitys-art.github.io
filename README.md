@@ -40,7 +40,7 @@ The rooms fit themselves to the content:
 - **Bookshelf:** two rows in A to Z order. The lying pile goes first, then books get slimmer.
 - **Reels:** up to three face the room, more turn edge on. The shelf holds 12; later projects open from their button or the plain version.
 - **Clock:** three screens over the front wall show the date, the day and the time in Singapore (`src/clock.js`).
-- **Phones:** `src/turn.js` turns Android phones sideways on the first tap (full screen plus an orientation lock) and shows a "turn your phone sideways" card where that is not allowed, as on iPhones. A page change drops full screen, so the hallway asks again. The sideways and upright phone layouts are the last blocks of `css/site.css` and `css/hall.css`, behind `pointer: coarse`, so laptops never use them.
+- **Phones:** `src/turn.js` turns Android phones sideways on the first tap (full screen plus an orientation lock) and shows a "turn your phone sideways" card where that is not allowed, as on iPhones. A page change would drop full screen, so while the phone is held sideways the hallway opens in a frame on top of the room (`go` in the same file) and going back only removes it. The sideways and upright phone layouts are the last blocks of `css/site.css` and `css/hall.css`, behind `pointer: coarse`, so laptops never use them.
 
 ## Rebuilding the JavaScript
 After editing `src/`, rebuild with esbuild and three.js installed:

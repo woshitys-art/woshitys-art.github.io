@@ -15,7 +15,7 @@ import { makeShaft, makeDust } from './shaft.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
-import { ask } from './turn.js';
+import { ask, go, isCovered } from './turn.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -500,7 +500,7 @@ function startHall() {
 
   function leave() {
     hall.classList.add('leaving');
-    setTimeout(() => { location.href = 'index.html#fall-end'; }, 600);
+    setTimeout(() => go('index.html#fall-end', () => hall.classList.remove('leaving')), 600);
   }
   document.querySelector('.back-link').addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -559,7 +559,7 @@ function startHall() {
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (!document.hidden && scrollY < innerHeight) {
+    if (!document.hidden && !isCovered() && scrollY < innerHeight) {
       if (glide) {
         const t = reduce ? 1 : Math.min(1, (now - glide.t0) / glide.dur);
         const e4 = 1 - Math.pow(1 - t, 4), e2 = 1 - Math.pow(1 - t, 2), e3 = 1 - Math.pow(1 - t, 3);

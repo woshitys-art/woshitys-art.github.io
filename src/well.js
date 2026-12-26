@@ -23,7 +23,7 @@ import { projects, books } from './data.js';
 import { makeClock } from './clock.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, sideways, turnFirst } from './turn.js';
+import { ask, go, isCovered, sideways, turnFirst } from './turn.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -1218,6 +1218,11 @@ function startWell() {
     }
   }
 
+  // back from the hallway without a page load: stand where the door walk began
+  function roomAgain() {
+    if (renderer.getContext().isContextLost()) { location.href = 'index.html#fall-end'; location.reload(); return; }
+    override = null; stage.classList.remove('leaving');
+  }
   // walk to the door and through it
   function goThroughDoor() {
     guide.off();
@@ -1226,15 +1231,15 @@ function startWell() {
     const look = target.clone().sub(start.pos).normalize();
     override = { start, target, look, t0: performance.now(), dur: 1100 };
     stage.classList.add('leaving');
-    setTimeout(() => { location.href = 'art.html'; }, 950);
+    setTimeout(() => go('art.html', roomAgain), 950);
   }
   document.querySelectorAll('[data-door]').forEach((a) => a.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     if (pShown > 0.9) goThroughDoor();
-    else { stage.classList.add('leaving'); setTimeout(() => { location.href = 'art.html'; }, 600); }
+    else { stage.classList.add('leaving'); setTimeout(() => go('art.html', roomAgain), 600); }
   }));
-  addEventListener('pageshow', (e) => { if (e.persisted) { override = null; stage.classList.remove('leaving'); } });
+  addEventListener('pageshow', (e) => { if (e.persisted) roomAgain(); });
 
   // ---------- loop ----------
   let last = performance.now(), beat = 0, covered = 0;
@@ -1247,7 +1252,7 @@ function startWell() {
     // an open library covers the room completely, so leave the graphics card to it
     const library = document.querySelector('dialog.library[open]');
     covered = library ? covered || now : 0;
-    if (visible && !document.hidden && !(covered && now - covered > 700)) {
+    if (visible && !document.hidden && !isCovered() && !(covered && now - covered > 700)) {
       readScroll();
       const prev = pShown < 0 ? pTarget : pShown;
       pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dtp / 0.5));
