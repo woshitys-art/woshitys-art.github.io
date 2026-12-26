@@ -752,6 +752,7 @@ function startWell() {
     });
     tapeFly = { tape, stage: 'fly', t0: 0 };
     hint.textContent = 'Loading the reel…';
+    hint.classList.add('status');
   }
   function flyHome(tape) {
     launch(tape, { goal: toShelf(tape), size: 1, dur: 800, leave: new Vector3(0, 0.1, 0), arrive: intoShelf() });
@@ -813,6 +814,7 @@ function startWell() {
     loaded = f.tape;
     showOnFront(p.slides.map((sl, i) => ({ project: p.id, slide: i, src: sl.src })));
     if (!reduce) flick = 0.28;
+    hint.classList.add('status');
     hint.textContent = `Now playing: ${p.name}. Click a screen to read it.`;
     reelButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.project === p.id)));
   }
@@ -976,25 +978,30 @@ function startWell() {
     const touch = matchMedia('(hover: none)').matches;
     if (touch) hint.textContent = 'Tap a film below to play it, or tap any lit screen.';
     if (touch) notes.forEach((n) => { n.firstChild.textContent = n.firstChild.textContent.replace(/^(Click|Drag)/, 'Tap'); if (n.dataset.at === 'reel') n.lastChild.textContent = ' to play that project'; });
-    let on = false, seen = false, t0 = 0;
-    try { seen = !!sessionStorage.getItem('guide'); } catch { /* private mode: show it again */ }
+    let on = false, seen = false, t0 = 0, timer = 0;
+    // the labels show by themselves once, on the first visit; after that only the button brings them back
+    try { seen = !!localStorage.getItem('guide'); } catch { /* private mode: show it again */ }
     const set = (v) => {
       if (v === on) return;
-      on = v; if (v) t0 = performance.now();
+      on = v; if (v) t0 = performance.now(); else clearTimeout(timer);
       box.classList.toggle('on', v); landing.classList.toggle('guided', v); btn.classList.toggle('open', v);
       btn.lastElementChild.textContent = v ? 'Hide instructions' : 'Show instructions';
       // a short pulse as the labels fade, so it is clear where they went
       if (!v && landed) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
     };
-    btn.addEventListener('click', () => set(!on));
+    btn.addEventListener('click', () => { clearTimeout(timer); set(!on); });
     // the lit screen nearest the middle of the lower row
     const GUIDE_SCREEN = front.slice(0, 6).reduce((best, m, i) => (m.base.y < front[best].base.y - 0.1 || (Math.abs(m.base.y - front[best].base.y) < 0.1 && Math.abs(m.base.x + 0.4) < Math.abs(front[best].base.x + 0.4)) ? i : best), 0);
     const at = new Vector3();
     const place = (v) => { at.copy(v).project(camera); return [(at.x * 0.5 + 0.5) * stage.clientWidth, (0.5 - at.y * 0.5) * stage.clientHeight]; };
     const book = new Vector3(), doorMid = door.localToWorld(new Vector3(0, doorH * 0.5, 0)), hub = new Vector3();
     return {
-      off() { if (on) { seen = true; try { sessionStorage.setItem('guide', '1'); } catch { /* fine */ } } set(false); },
-      arrive() { if (!seen) set(true); },
+      off() { set(false); },
+      arrive() {
+        if (seen) return;
+        seen = true; try { localStorage.setItem('guide', '1'); } catch { /* fine */ }
+        set(true); timer = setTimeout(() => set(false), 8000);
+      },
       leave() { set(false); },
       step(now) {
         if (!on) return;

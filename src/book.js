@@ -15,10 +15,10 @@ let moved = false;
 
 const PAGE_W = () => (innerWidth < 700
   ? Math.min(160, (innerWidth - 48) / 2)
-  : Math.min(320, innerWidth * 0.2, (innerHeight - 230) / 1.42));
+  : Math.min(420, innerWidth * 0.23, (innerHeight - 230) / 1.42));
 const FILL = ['#2b2723', '#3a2f26', '#22303a', '#3b3a33', '#2e2a36', '#40291f', '#26352c', '#333'];
 
-let dlg, rail, track, row, foot, footTitle, detail, tome, panel, tools, count, hiBtn, canvas, ctx;
+let dlg, rail, track, row, foot, footTitle, detail, tome, panel, tools, count, hiBtn, canvas, ctx, zoom;
 let view = 'row', active = 0, onClose = null;
 let leaves = [], turned = 0, spin = { x: -8, y: -24 }, strokes = new Map();
 
@@ -107,8 +107,11 @@ function build() {
         <button class="icon-btn hi" type="button" aria-pressed="false" aria-label="Highlighter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6-9 9H5v-6z M4 21h7"/></svg></button>
         <button class="icon-btn" type="button" data-shut aria-label="Close the book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-    </div>`;
+    </div>
+    <button type="button" class="lib-zoom" hidden aria-label="Close the picture"><img alt=""><span></span></button>`;
   document.body.appendChild(dlg);
+  zoom = dlg.querySelector('.lib-zoom');
+  zoom.addEventListener('click', unzoom);
   rail = dlg.querySelector('.rail-in');
   row = dlg.querySelector('.lib-row');
   track = dlg.querySelector('.row-in');
@@ -145,13 +148,17 @@ function build() {
   });
 
   // Esc steps back one level instead of leaving at once
-  dlg.addEventListener('cancel', (e) => { if (view !== 'row') { e.preventDefault(); back(); } });
+  dlg.addEventListener('cancel', (e) => {
+    if (!zoom.hidden) { e.preventDefault(); unzoom(); } else if (view !== 'row') { e.preventDefault(); back(); }
+  });
   dlg.addEventListener('close', () => {
     clearTimeout(opening);
+    unzoom();
     document.documentElement.classList.remove('viewer-open');
     const cb = onClose; onClose = null; if (cb) cb();
   });
   dlg.addEventListener('keydown', (e) => {
+    if (!zoom.hidden) return;
     if (view === 'row') {
       if (e.key === 'ArrowRight') { e.preventDefault(); select(active + 1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); select(active - 1); }
@@ -370,7 +377,7 @@ function placeLeaves(moving = -1, angle = 0) {
 }
 
 function setSpin() {
-  tome.style.setProperty('--rx', `${view === 'open' ? 18 : spin.x}deg`);
+  tome.style.setProperty('--rx', `${view === 'open' ? 4 : spin.x}deg`);
   tome.style.setProperty('--ry', `${view === 'open' ? 0 : spin.y}deg`);
   // the sheen slides across the gold as the book turns under the lamp
   tome.style.setProperty('--foil', `${Math.round(62 + spin.y * 1.3 + spin.x * 0.6)}%`);
@@ -422,7 +429,7 @@ function setupTomeDrag() {
   tome.addEventListener('pointerdown', (e) => {
     if (view === 'open' && detail.classList.contains('hi-on')) { startInk(e); return; }
     const r = tome.getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, sx: spin.x, sy: spin.y, right: e.clientX > r.left + r.width / 2, a: 0, live: false };
+    drag = { pic: e.target.closest?.('figure img'), x: e.clientX, y: e.clientY, sx: spin.x, sy: spin.y, right: e.clientX > r.left + r.width / 2, a: 0, live: false };
     tome.setPointerCapture(e.pointerId);
   });
   tome.addEventListener('pointermove', (e) => {
@@ -455,6 +462,8 @@ function setupTomeDrag() {
         if (drag.right && drag.a < -60) turned++;
         else if (!drag.right && drag.a > -120) turned--;
         placeLeaves();
+      } else if (drag.pic) {
+        enlarge(drag.pic);
       } else {
         // a plain click on a page turns it
         turn(drag.right ? 1 : -1);
@@ -467,6 +476,16 @@ function setupTomeDrag() {
   tome.addEventListener('pointerup', end);
   tome.addEventListener('pointercancel', end);
 }
+
+// ---------- one picture, flat and full size ----------
+function enlarge(img) {
+  zoom.querySelector('img').src = img.src;
+  zoom.querySelector('img').alt = img.alt;
+  zoom.querySelector('span').textContent = img.alt;
+  zoom.hidden = false;
+  zoom.focus({ preventScroll: true });
+}
+function unzoom() { if (zoom) zoom.hidden = true; }
 
 // ---------- highlighter ----------
 let inking = false, stroke = null;
@@ -521,7 +540,7 @@ function labels() {
   dlg.querySelector('.lib-back span').textContent = view === 'row' ? 'Back to the well' : view === 'details' ? 'Back to the shelf' : 'Close the book';
   dlg.querySelector('.lib-hint').textContent = view === 'row'
     ? 'Scroll, drag or use the arrow keys to look along the shelf. Click the front book to open it.'
-    : view === 'details' ? 'Click the book to open it, or drag to turn it over.' : 'Drag a page across or use the arrows to turn it. The pen marks the page.';
+    : view === 'details' ? 'Click the book to open it, or drag to turn it over.' : 'Click a picture to see it full size. Drag a page or use the arrows to turn it.';
 }
 
 function back() {
