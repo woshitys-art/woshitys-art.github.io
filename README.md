@@ -18,6 +18,13 @@ Live site: https://woshitys-art.github.io
 - `cv/` CV without phone number
 - `fonts/` Big Shoulders Display and IBM Plex Sans (SIL Open Font License, see `fonts/LICENSES.txt`)
 
+## Filling in the bookshelf
+Each certificate or event is a book in `books` in `src/data.js`.
+1. Put the files in `img/books/<id>/` (for example `img/books/maritime/`).
+2. Set `cover` to the certificate image, or leave it `null` for a plain cloth cover.
+3. List the photos: `photos: [{ src: 'img/books/maritime/1.jpg', caption: 'At the M.O.L. booth' }]`.
+4. Rebuild the JavaScript (below). Books with no photos show labelled empty pages.
+
 ## Rebuilding the JavaScript
 After editing `src/`, rebuild with esbuild and three.js installed:
 

@@ -11,7 +11,8 @@ import {
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
   AdditiveBlending, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
-import { projects } from './data.js';
+import { projects, books } from './data.js';
+import { openBook } from './book.js';
 import { openProject } from './viewer.js';
 
 // ---------- plain project list (works with or without the 3D well) ----------
@@ -355,6 +356,85 @@ function startWell() {
     proj.reels[0].children.forEach((c) => { c.visible = true; });
   }
 
+  // ---------- the bookshelf: certificates and events ----------
+  const shelf = new Object3D();
+  const wood = new MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.75 });
+  const SHW = 1.25, SHH = 1.95, SHD = 0.34;
+  const board = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), wood); m.position.set(x, y, z); shelf.add(m); };
+  board(0.04, SHH, SHD, -SHW / 2, SHH / 2, 0);
+  board(0.04, SHH, SHD, SHW / 2, SHH / 2, 0);
+  board(SHW, 0.02, SHD, 0, SHH / 2, -SHD / 2);           // back (thin, rotated below)
+  shelf.children[2].scale.set(1, SHH / 0.02, 0.06); shelf.children[2].position.y = SHH / 2;
+  const levels = [0.05, 0.68, 1.31, 1.93];
+  levels.forEach((y) => board(SHW, 0.04, SHD, 0, y, 0));
+  const bookMeshes = [];
+  const pageMat = new MeshStandardMaterial({ color: 0xe8dfcc, roughness: 0.9 });
+  books.forEach((b, i) => {
+    const row = i < 4 ? 2 : 1;                         // four on the upper shelf, four on the middle
+    const k = i % 4;
+    const h = 0.42 + ((i * 37) % 5) * 0.02, t = 0.085 + ((i * 13) % 3) * 0.015, d = 0.28;
+    const spine = new MeshStandardMaterial({ map: spineTex(b), roughness: 0.6 });
+    const cover = new MeshStandardMaterial({ map: coverTex(b), roughness: 0.6 });
+    const plain = new MeshStandardMaterial({ color: new Color(b.color), roughness: 0.6 });
+    // faces: +x, -x, +y, -y, +z (spine, faces the room), -z
+    const m = new Mesh(new BoxGeometry(t, h, d), [cover, plain, pageMat, pageMat, spine, pageMat]);
+    const x = -SHW / 2 + 0.12 + k * 0.125 + (k === 3 ? 0.03 : 0);
+    m.position.set(x, levels[row] + 0.02 + h / 2, 0.02);
+    m.rotation.z = k === 3 ? -0.12 : 0;                // the last one leans
+    m.userData = { book: b.id, slot: m.position.clone(), rz: m.rotation.z, pop: 0 };
+    shelf.add(m);
+    bookMeshes.push(m);
+  });
+  [1, 2].forEach((row, r) => {
+    for (let j = 0; j < 3; j++) {
+      const lb = new Mesh(new BoxGeometry(0.3, 0.05, 0.24), new MeshStandardMaterial({ color: [0x4a3a2a, 0x2c3a4a, 0x5a2a2a][(j + r) % 3], roughness: 0.7 }));
+      lb.position.set(SHW / 2 - 0.22, levels[row] + 0.045 + j * 0.05, 0);
+      lb.rotation.y = (j - 1) * 0.08;
+      shelf.add(lb);
+    }
+  });
+  shelf.position.set(2.05, FLOOR, 0.35);
+  shelf.rotation.y = -0.45;
+  scene.add(shelf);
+  const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
+  shelfLight.position.set(1.4, FLOOR + 2.2, 1.6);
+  scene.add(shelfLight);
+  let bookFly = null;
+  function pullBook(m) {
+    if (bookFly) return;
+    scene.attach(m);
+    const from = { pos: m.position.clone(), quat: m.quaternion.clone() };
+    const to = {
+      pos: camera.position.clone().add(new Vector3(0, -0.05, -1.1).applyQuaternion(camera.quaternion)),
+      // turn the cover (+x) to face the visitor
+      quat: camera.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
+    };
+    bookFly = { m, from, to, t0: performance.now(), dur: reduce ? 1 : 700, back: false };
+  }
+  function stepBook(now) {
+    bookMeshes.forEach((m) => {
+      if (bookFly?.m === m || m.parent !== shelf) return;
+      m.userData.pop += ((hover === m ? 1 : 0) - m.userData.pop) * (1 - Math.exp(-0.016 / 0.08));
+      m.position.z = m.userData.slot.z + 0.12 * m.userData.pop;
+    });
+    if (!bookFly) return;
+    const f = bookFly;
+    const k = Math.min(1, (performance.now() - f.t0) / f.dur), e = f.back ? easeInOut(k) : 1 - Math.pow(1 - k, 3);
+    f.m.position.lerpVectors(f.from.pos, f.to.pos, e);
+    f.m.quaternion.slerpQuaternions(f.from.quat, f.to.quat, e);
+    if (k < 1) return;
+    bookFly = null;
+    if (f.back) {
+      shelf.attach(f.m);
+      f.m.position.copy(f.m.userData.slot);
+      f.m.rotation.set(0, 0, f.m.userData.rz);
+      f.m.userData.pop = 1;
+    } else {
+      openBook(f.m.userData.book, { closed: () => { bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
+    }
+  }
+  document.querySelector('[data-shelf]').addEventListener('click', () => openBook(null));
+
   // thin light strips every fourth ring give the fall a sense of speed
   const stripMat = new MeshBasicMaterial({ color: 0x6b4316, toneMapped: false });
   for (let r = 2; r < ringCount; r += 4) {
@@ -450,8 +530,8 @@ function startWell() {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, ...tapes], true);
-    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object.userData.src || tapeOf(o.object)));
+    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, ...tapes, ...bookMeshes], true);
+    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object.userData.src || o.object.userData.book || tapeOf(o.object)));
     if (!h) return null;
     return tapeOf(h.object) || h.object;
   }
@@ -475,6 +555,7 @@ function startWell() {
     pill.classList.toggle('on', !!hover && e.pointerType === 'mouse');
     pill.textContent = hover === doorway ? 'Enter the art hallway'
       : tapes.includes(hover) ? `Drag onto the projector: ${projects.find((p) => p.id === hover.userData.project).name}`
+      : hover?.userData.book ? `Open: ${books.find((b) => b.id === hover.userData.book).title}`
       : 'Open this slide';
     pill.style.left = e.clientX + 'px';
     pill.style.top = e.clientY + 'px';
@@ -513,6 +594,7 @@ function startWell() {
     pill.classList.remove('on');
     if (hit === doorway) goThroughDoor();
     else if (tapes.includes(hit)) loadTape(hit);
+    else if (hit.userData.book) pullBook(hit);
     else pullScreen(hit);
   });
 
@@ -629,6 +711,7 @@ function startWell() {
         m.material.color.setHex(flick > 0 ? DIM : hi ? BASE : DIM);
       });
       stepTapes(now);
+      stepBook(now);
       stepFlying(now);
       renderer.render(scene, camera);
     }
@@ -647,6 +730,53 @@ function startWell() {
 }
 
 // ---------- helpers ----------
+function spineTex(b) {
+  const c = document.createElement('canvas'); c.width = 96; c.height = 512;
+  const g = c.getContext('2d');
+  const draw = () => {
+    g.fillStyle = b.color; g.fillRect(0, 0, 96, 512);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 28, 96, 6); g.fillRect(0, 478, 96, 6);
+    g.save(); g.translate(56, 456); g.rotate(-Math.PI / 2);
+    g.fillStyle = '#f3ecdf'; g.font = '700 34px "Big Shoulders", "Arial Narrow", sans-serif';
+    let t = b.title.toUpperCase();
+    while (g.measureText(t).width > 380 && t.length > 4) t = t.slice(0, -2);
+    if (t !== b.title.toUpperCase()) t = t.trim() + '…';
+    g.fillText(t, 0, 0);
+    g.restore();
+    g.fillStyle = 'rgba(243,236,223,.8)'; g.font = '500 20px "Plex", sans-serif'; g.textAlign = 'center';
+    g.fillText(b.year, 48, 504);
+  };
+  draw();
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  document.fonts?.ready.then(() => { draw(); t.needsUpdate = true; });
+  return t;
+}
+function coverTex(b) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 400;
+  const g = c.getContext('2d');
+  const draw = () => {
+    g.fillStyle = b.color; g.fillRect(0, 0, 512, 400);
+    g.strokeStyle = 'rgba(243,236,223,.4)'; g.lineWidth = 4; g.strokeRect(24, 24, 464, 352);
+    g.fillStyle = '#f3ecdf'; g.font = '800 44px "Big Shoulders", "Arial Narrow", sans-serif';
+    const words = b.title.toUpperCase().split(' ');
+    let line = '', y = 120;
+    for (const w of words) {
+      if (g.measureText(line + w).width > 420) { g.fillText(line.trim(), 48, y); y += 48; line = ''; }
+      line += w + ' ';
+    }
+    g.fillText(line.trim(), 48, y);
+    g.font = '500 24px "Plex", sans-serif'; g.fillText(b.year, 48, 340);
+  };
+  draw();
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  // the cover image is a certificate when one is given
+  if (b.cover) new TextureLoader().load(b.cover, (img) => { t.image = img.image; t.needsUpdate = true; });
+  document.fonts?.ready.then(() => { if (!b.cover) { draw(); t.needsUpdate = true; } });
+  // the box's +x face is the depth by height; rotate the canvas onto it
+  t.center.set(0.5, 0.5);
+  return t;
+}
+
 function buildProjector(base) {
   const group = new Object3D();
   const metal = new MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.38, metalness: 0.7 });
