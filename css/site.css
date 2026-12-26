@@ -198,6 +198,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .lib-back svg, .library .icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lib-back:hover { background: var(--ink); color: var(--bg); }
 .lib-hint { flex: 1; text-align: center; color: var(--muted); font-size: 14px; }
+.lib-tabs:has(> :only-child) { visibility: hidden; height: 0; padding: 0; overflow: hidden; }
 .lib-tabs { display: flex; justify-content: center; gap: 8px; padding: 0 var(--pad) 6px; }
 .lib-tab { min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .lib-tab[aria-selected="true"] { background: #d9b46a; border-color: #d9b46a; color: #2a1c08; font-weight: 600; }

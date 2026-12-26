@@ -11,7 +11,7 @@ import {
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
   AdditiveBlending, BufferGeometry, Float32BufferAttribute, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
-import { projects, books, shelves } from './data.js';
+import { projects, books } from './data.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
 
@@ -293,11 +293,13 @@ function startWell() {
   const pageMat = new MeshStandardMaterial({ color: 0xe8dfcc, roughness: 0.9 });
   const fillerCols = [0x3b3328, 0x2b3542, 0x4a2c2c, 0x2f3d33, 0x51432c, 0x3a3046, 0x5a4a36, 0x23303a];
   const frnd = mulberry(99);
-  // two labelled rows: experiences on top, certificates below; ordinary books fill the rest
+  // two rows of experiences in A to Z order (four each), ordinary books fill the rest;
+  // the bottom row holds the project reels
+  shelf.add(shelfLabel('Projects', levels[1] - 0.055, SHD / 2 + 0.012));
   [2, 1].forEach((row, r) => {
     let cx = -SHW / 2 + 0.05;
-    const mine = books.filter((b) => b.shelf === shelves[r].id);
-    shelf.add(shelfLabel(shelves[r].label, levels[row + 1] - 0.055, SHD / 2 + 0.012));
+    const mine = books.slice(r * 4, r * 4 + 4);
+    shelf.add(shelfLabel('Experiences', levels[row + 1] - 0.055, SHD / 2 + 0.012));
     let n = 0;
     while (cx < SHW / 2 - 0.1) {
       const b = mine[n];
