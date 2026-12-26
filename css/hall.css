@@ -60,3 +60,19 @@
   .hall-controls .list-link { margin-left: auto; }
   .art-cards { grid-template-columns: 1fr; }
 }
+
+/* phones on their side (see the end of site.css) */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .back-link { top: 12px; min-height: 40px; font-size: 15px; }
+  .hall-hint { display: none; }
+  .hall-caption { left: var(--pad); right: auto; bottom: 14px; max-width: 58vw; }
+  .hall-caption h1 { font-size: 40px; }
+  .hall-caption .mask { display: inline-block; }
+  .now { margin-top: 6px; font-size: 15px; }
+  .open-large { margin-top: 6px; min-height: 40px; }
+  .hall-controls { left: auto; right: var(--pad); bottom: 14px; }
+  .hall-controls .icon-btn { width: 46px; height: 46px; }
+  .art-large { width: 100vw; max-width: none; height: 100svh; max-height: none; padding: 12px var(--pad); border: 0; border-radius: 0; }
+  .art-large img { max-height: calc(100svh - 96px); }
+  .art-large figcaption { margin-top: 8px; }
+}

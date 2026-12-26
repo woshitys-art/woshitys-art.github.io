@@ -8,12 +8,14 @@
 // Built with CSS 3D so it stays light next to the WebGL well.
 import { books as allBooks, shelves } from './data.js';
 import { paintBindings } from './bindings.js';
+import { sideways } from './turn.js';
 
 let shelfId = shelves[0].id;
 let books = allBooks.filter((b) => b.shelf === shelfId);
 let moved = false;
 
-const PAGE_W = () => (innerWidth < 700
+// a phone on its side gives the open book the full height under the top bar
+const PAGE_W = () => (sideways.matches ? Math.min(innerWidth * 0.3, (innerHeight - 78) / 1.42) : innerWidth < 700
   ? Math.min(160, (innerWidth - 48) / 2)
   : Math.min(420, innerWidth * 0.23, (innerHeight - 230) / 1.42));
 const FILL = ['#2b2723', '#3a2f26', '#22303a', '#3b3a33', '#2e2a36', '#40291f', '#26352c', '#333'];
@@ -235,7 +237,7 @@ function setShelf(id) {
 
 // ---------- row ----------
 function layoutRow() {
-  const W = PAGE_W() * 1.05, H = W * 1.42;
+  const H = sideways.matches ? (innerHeight - 100) * 0.72 : PAGE_W() * 1.05 * 1.42, W = H / 1.42;
   dlg.style.setProperty('--W', `${W}px`);
   dlg.style.setProperty('--H', `${H}px`);
   const gap = 4;

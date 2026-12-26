@@ -15,6 +15,7 @@ import { makeShaft, makeDust } from './shaft.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
+import { ask } from './turn.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -589,7 +590,7 @@ function startHall() {
 
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     target = TH_START;
-    requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); });
+    requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); ask(); });
   });
 
   // ---------- textures ----------

@@ -23,6 +23,7 @@ import { projects, books } from './data.js';
 import { makeClock } from './clock.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
+import { ask, sideways, turnFirst } from './turn.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -936,6 +937,15 @@ function startWell() {
     intro = { t0: performance.now() };
     document.documentElement.classList.add('falling');
   }
+  // on a phone the first tap also turns the screen sideways, and the fall waits for that
+  let turning = false;
+  async function begin() {
+    if (turning || intro || pTarget > 0) return;
+    turning = true;
+    await turnFirst();
+    turning = false;
+    startFall();
+  }
   // and the way back: the same path in reverse, quicker, ending on the opening page
   let rise = null;                // { t0, from } while climbing
   const RISE_MS = 2400;
@@ -959,8 +969,8 @@ function startWell() {
     }
     if (intro) pTarget = Math.min(1, (performance.now() - intro.t0) / FALL_MS);
   }
-  document.querySelector('[data-start]')?.addEventListener('click', startFall);
-  canvas.addEventListener('click', () => { if (pTarget === 0) startFall(); });
+  document.querySelector('[data-start]')?.addEventListener('click', begin);
+  canvas.addEventListener('click', () => { if (pTarget === 0) begin(); });
   addEventListener('wheel', (e) => {
     if (pTarget === 0 && scrollY < 4 && e.deltaY > 0) { e.preventDefault(); startFall(); }
   }, { passive: false });
@@ -970,7 +980,7 @@ function startWell() {
   let touchY = null;
   addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
   addEventListener('touchmove', (e) => {
-    if (pTarget === 0 && scrollY < 4 && touchY != null && touchY - e.touches[0].clientY > 30) { startFall(); touchY = null; }
+    if (pTarget === 0 && scrollY < 4 && touchY != null && touchY - e.touches[0].clientY > 30) { begin(); touchY = null; }
   }, { passive: true });
 
   const finish = makeFinish(renderer, scene, camera, {
@@ -1005,7 +1015,7 @@ function startWell() {
     const [film, holesA, holesB, tip] = box.querySelectorAll('.guide-path > path'), reel = box.querySelector('.g-reel');
     const notes = [...box.querySelectorAll('p')];
     const touch = matchMedia('(hover: none)').matches;
-    if (touch) hint.textContent = 'Tap a film below to play it, or tap any lit screen.';
+    if (touch) hint.textContent = 'Tap a film to play it, or tap any lit screen.';
     if (touch) notes.forEach((n) => { n.firstChild.textContent = n.firstChild.textContent.replace(/^(Click|Drag)/, 'Tap'); if (n.dataset.at === 'reel') n.lastChild.textContent = ' to play that project'; });
     let on = false, seen = false, t0 = 0, timer = 0;
     // the labels show by themselves once, on the first visit; after that only the button brings them back
@@ -1034,7 +1044,7 @@ function startWell() {
       leave() { set(false); },
       step(now) {
         if (!on) return;
-        const W = stage.clientWidth, wide = W > 820;
+        const W = stage.clientWidth, wide = W > 820 || sideways.matches;
         const a = place(tapes[0]?.userData.home ?? SHELF_AT), b = place(mount.getWorldPosition(hub));
         const spots = {
           reel: [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) - 26],
@@ -1088,13 +1098,23 @@ function startWell() {
   const ray = new Raycaster();
   const ndc = new Vector2();
   let hover = null, flying = null, down = null;
-  function pick(x, y) {
+  // on a phone the reels are smaller than a fingertip, so a near miss still counts
+  function tapeNear(x, y, r) {
+    let best = null, reach = 26;
+    tapes.forEach((t) => {
+      const p = t.getWorldPosition(new Vector3()).project(camera);
+      const d = Math.hypot((p.x * 0.5 + 0.5) * r.width - x, (0.5 - p.y * 0.5) * r.height - y);
+      if (d < reach) { reach = d; best = t; }
+    });
+    return best;
+  }
+  function pick(x, y, touch = false) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects([...litMeshes, ...front, doorway, sign.children[0], ...tapes, ...bookMeshes], true);
     const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object === sign.children[0] || o.object.userData.src || o.object.userData.book || tapeOf(o.object)));
-    if (!h) return null;
+    if (!h) return touch ? tapeNear(x - r.left, y - r.top, r) : null;
     if (h.object === sign.children[0]) return doorway;
     return tapeOf(h.object) || h.object;
   }
@@ -1127,7 +1147,7 @@ function startWell() {
   canvas.addEventListener('pointerdown', (e) => {
     down = { x: e.clientX, y: e.clientY };
     if (flying || override || tapeFly) return;
-    const hit = pick(e.clientX, e.clientY);
+    const hit = pick(e.clientX, e.clientY, e.pointerType === 'touch');
     if (hit && tapes.includes(hit) && hit !== loaded) {
       drag = { tape: hit, x: e.clientX, y: e.clientY, moved: false, at: hit.position.clone() };
       const n = new Vector3(); camera.getWorldDirection(n);
@@ -1320,6 +1340,7 @@ function startWell() {
     history.replaceState(null, '', location.pathname);
     pTarget = 1; pShown = 1;
     document.documentElement.classList.add('falling');
+    ask();
   }
   loads.push(finish.compile());
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
