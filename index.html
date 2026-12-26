@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tang Yan Sheng's Portfolio</title>
 <meta name="claude:search" content="A personal portfolio site with a 3D opening: scroll to fall down a well lined with glowing screens of project slides, then click a screen to flip through a project. A door at the bottom leads to an art gallery. Below the well is a plain portfolio with work, experience and contact details.">
-<meta name="description" content="Tang Yan Sheng, Business Administration student at Singapore Polytechnic, looking for an international trade and logistics internship from 15 Mar to 13 Aug 2027.">
+<meta name="description" data-meta="site.description" content="Tang Yan Sheng, Business Administration student at Singapore Polytechnic, looking for an international trade and logistics internship from 15 Mar to 13 Aug 2027.">
 <meta name="theme-color" content="#0b0f14">
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -40,14 +40,14 @@
 <a class="skip" href="#about">Skip to the plain version</a>
 
 <header class="nav">
-  <a class="brand" href="#top">Tang Yan Sheng</a>
+  <a class="brand" href="#top" data-text="site.name">Tang Yan Sheng</a>
   <nav aria-label="Main">
     <a href="#work">Work</a>
     <a href="#experience">Experience</a>
     <a href="art.html">Art</a>
     <a href="#contact">Contact</a>
   </nav>
-  <a class="nav-cv" href="cv/Tang-Yan-Sheng-CV.pdf" download>Download CV</a>
+  <a class="nav-cv" href="cv/Tang-Yan-Sheng-CV.pdf" data-href="site.cv" download>Download CV</a>
 </header>
 
 <main id="top">
@@ -57,11 +57,11 @@
       <div class="veil" aria-hidden="true"></div>
 
       <div class="hero">
-        <h1><span class="mask"><span>Tang</span></span> <span class="mask"><span>Yan Sheng</span></span></h1>
-        <p class="role"><span class="mask"><span>Business student heading into international trade and logistics.</span></span></p>
-        <p class="avail"><span class="mask"><span>Internship wanted: 15 Mar to 13 Aug 2027, in Singapore.</span></span></p>
+        <h1><span class="mask"><span data-text="site.first">Tang</span></span> <span class="mask"><span data-text="site.last">Yan Sheng</span></span></h1>
+        <p class="role"><span class="mask"><span data-text="site.role">Business student heading into international trade and logistics.</span></span></p>
+        <p class="avail"><span class="mask"><span data-text="site.availability">Internship wanted: 15 Mar to 13 Aug 2027, in Singapore.</span></span></p>
         <div class="hero-actions">
-          <a class="btn btn-solid" href="cv/Tang-Yan-Sheng-CV.pdf" download>Download CV</a>
+          <a class="btn btn-solid" href="cv/Tang-Yan-Sheng-CV.pdf" data-href="site.cv" download>Download CV</a>
           <a class="btn btn-line" href="#about">Plain version</a>
         </div>
         <button class="start-fall" type="button" data-start>Go in and see my work <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
@@ -73,7 +73,7 @@
           <span><span class="wide">Back to the </span>start</span>
         </button>
         <p class="landing-hint" aria-live="polite">Drag a film reel onto the projector to play a project, or click any lit screen.</p>
-        <div class="landing-projects" role="group" aria-label="Film reels">
+        <div class="landing-projects" data-list="reels" role="group" aria-label="Film reels">
           <button type="button" data-project="epd" aria-pressed="false"><i style="--c:#f2a33a"></i>Process map, SPED</button>
           <button type="button" data-project="wfp" aria-pressed="false"><i style="--c:#3fb6a8"></i>Food price dashboard</button>
           <button type="button" data-project="delta" aria-pressed="false"><i style="--c:#7d95ff"></i>Stock research, MINDS</button>
@@ -106,9 +106,9 @@
     <a class="room-link" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to the 3D room</a>
     <section class="block about" id="about" aria-labelledby="about-h">
       <div class="wrap">
-        <h2 id="about-h" class="display">Tang Yan Sheng</h2>
-        <p class="lede">Year 2 Business Administration student at Singapore Polytechnic and a member of the SP Outstanding Talent (SPOT) programme. I'm looking for an internship in international trade, freight forwarding or supply chain operations.</p>
-        <dl class="facts">
+        <h2 id="about-h" class="display" data-text="site.name">Tang Yan Sheng</h2>
+        <p class="lede" data-text="about.text">Year 2 Business Administration student at Singapore Polytechnic and a member of the SP Outstanding Talent (SPOT) programme. I'm looking for an internship in international trade, freight forwarding or supply chain operations.</p>
+        <dl class="facts" data-list="facts">
           <div><dt>Available</dt><dd>15 Mar to 13 Aug 2027, six months</dd></div>
           <div><dt>Excel</dt><dd>Microsoft Office Specialist Expert</dd></div>
           <div><dt>Languages</dt><dd>English and Mandarin (native), Vietnamese (elementary)</dd></div>
@@ -124,20 +124,20 @@
       </div>
     </section>
 
-    <section class="block field" aria-labelledby="field-h">
+    <section class="block field" data-if="story.title" aria-labelledby="field-h">
       <div class="wrap split">
         <div>
-          <h2 id="field-h" class="display">Two weeks in a sugar village</h2>
-          <p>For Learning Express (LeX) Vietnam, run by Singapore Polytechnic and the National Youth Council, I spent two weeks on site in a traditional sugar-making village near Da Nang. We mapped production from raw sugarcane to finished product, then proposed mechanisation and branding improvements with student partners from Duy Tan University.</p>
+          <h2 id="field-h" class="display" data-text="story.title">Two weeks in a sugar village</h2>
+          <p data-text="story.text">For Learning Express (LeX) Vietnam, run by Singapore Polytechnic and the National Youth Council, I spent two weeks on site in a traditional sugar-making village near Da Nang. We mapped production from raw sugarcane to finished product, then proposed mechanisation and branding improvements with student partners from Duy Tan University.</p>
         </div>
-        <p class="field-note">Mar to Apr 2026<br>Da Nang, Vietnam</p>
+        <p class="field-note" data-text="story.note">Mar to Apr 2026<br>Da Nang, Vietnam</p>
       </div>
     </section>
 
     <section class="block experience" id="experience" aria-labelledby="exp-h">
       <div class="wrap">
-        <h2 id="exp-h" class="display">Trade and logistics exposure</h2>
-        <ol class="timeline">
+        <h2 id="exp-h" class="display" data-text="exposure.title">Trade and logistics exposure</h2>
+        <ol class="timeline" data-list="exposure">
           <li><span class="t-when">2026</span><div><h3>Singapore Maritime Week 2026</h3><p>Spoke with M.O.L. Mitsui O.S.K. Lines, China Classification Society, the German Maritime Centre, SOLX and ZeaMate on shipping, classification, sustainability and global trade.</p></div></li>
           <li><span class="t-when">2025</span><div><h3>RP and ST Logistics Healthcare Supply Chain Lab</h3><p>Industry tour. Saw RFID tracking, IoT dashboards, machine vision and smart racks automate stock counts and give nurses and vendors live inventory views.</p></div></li>
           <li><span class="t-when">Oct 2025</span><div><h3>SWITCH 2025</h3><p>Attendee, Singapore Week of Innovation and Technology.</p></div></li>
@@ -145,10 +145,10 @@
       </div>
     </section>
 
-    <section class="block leadership" aria-labelledby="lead-h">
+    <section class="block leadership" data-if="highlights.items" aria-labelledby="lead-h">
       <div class="wrap">
-        <h2 id="lead-h" class="display">Policy, debate and people</h2>
-        <div class="cols">
+        <h2 id="lead-h" class="display" data-text="highlights.title">Policy, debate and people</h2>
+        <div class="cols" data-list="highlights">
           <article><h3>2nd place, Singapore Youth Policy Competition 2026</h3><p>Political Science Society of NUS. A team of four; we wrote a youth online safety framework and defended it in a live Q&amp;A.</p></article>
           <article><h3>Delegate for Lao PDR, Youth Model ASEAN</h3><p>Negotiated policy on ASEAN's ageing population and joined an industry visit to Amazon Web Services.</p></article>
           <article><h3>SPOT Ambassador, 2025 to now</h3><p>Represent SP at major events and advise prospective students and parents on scholarships and programmes.</p></article>
@@ -160,11 +160,11 @@
     <section class="block art-teaser" aria-labelledby="art-h">
       <div class="wrap split">
         <div>
-          <h2 id="art-h" class="display">Outside the spreadsheets, I draw</h2>
-          <p>Three digital pieces hang in a curved gallery hallway, one finished and two in progress. Commissions are open.</p>
+          <h2 id="art-h" class="display" data-text="gallery.teaserTitle">Outside the spreadsheets, I draw</h2>
+          <p data-text="gallery.teaser">My digital pieces hang in a curved gallery hallway, some finished and some in progress. Commissions are open.</p>
           <a class="btn btn-line" href="art.html">Walk the art hallway</a>
         </div>
-        <div class="art-thumbs">
+        <div class="art-thumbs" data-list="thumbs">
           <img src="img/art-butterfly.webp" alt="Glowing butterfly over dark water" loading="lazy" width="952" height="535">
           <img src="img/art-brush.webp" alt="Character leaning on a giant paintbrush" loading="lazy" width="873" height="843">
         </div>
@@ -173,14 +173,14 @@
 
     <section class="block contact" id="contact" aria-labelledby="contact-h">
       <div class="wrap">
-        <h2 id="contact-h" class="display">Let's talk</h2>
-        <p class="lede">Open to internships in international trade, freight forwarding and supply chain operations, 15 Mar to 13 Aug 2027.</p>
+        <h2 id="contact-h" class="display" data-text="contact.title">Let's talk</h2>
+        <p class="lede" data-text="contact.text">Open to internships in international trade, freight forwarding and supply chain operations, 15 Mar to 13 Aug 2027.</p>
         <div class="contact-row">
-          <a class="btn btn-solid" href="mailto:Tangys.25@ichat.sp.edu.sg">Email me</a>
-          <a class="btn btn-line" href="https://www.linkedin.com/in/tang-yan-sheng/" rel="noopener">LinkedIn</a>
-          <a class="btn btn-line" href="cv/Tang-Yan-Sheng-CV.pdf" download>Download CV</a>
+          <a class="btn btn-solid" href="mailto:Tangys.25@ichat.sp.edu.sg" data-href="mail">Email me</a>
+          <a class="btn btn-line" href="https://www.linkedin.com/in/tang-yan-sheng/" data-href="contact.linkedin" rel="noopener">LinkedIn</a>
+          <a class="btn btn-line" href="cv/Tang-Yan-Sheng-CV.pdf" data-href="site.cv" download>Download CV</a>
         </div>
-        <p class="mail">Tangys.25@ichat.sp.edu.sg</p>
+        <p class="mail" data-text="contact.email">Tangys.25@ichat.sp.edu.sg</p>
       </div>
     </section>
   </div>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<!-- the key to the site is kept in this browser, so this page may only run its own script and only talk to GitHub -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; connect-src 'self' https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Portfolio editor</title>
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="editor.webmanifest">
+<link rel="icon" href="img/editor-192.png">
+<link rel="apple-touch-icon" href="img/editor-192.png">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/edit.css">
+</head>
+<body class="ed">
+<header class="ed-top">
+  <h1 class="ed-brand">Portfolio editor</h1>
+  <p class="ed-state" role="status"></p>
+  <div class="ed-go">
+    <button class="btn btn-line" type="button" data-act="preview">Preview</button>
+    <button class="btn btn-solid" type="button" data-act="publish">Publish</button>
+  </div>
+</header>
+<nav class="ed-tabs" aria-label="Parts of the site"></nav>
+<main class="ed-main" id="main"><p class="ed-note">Loading your site…</p></main>
+<div class="ed-toast" role="status" hidden></div>
+<noscript><p class="ed-note">The editor needs JavaScript.</p></noscript>
+<script type="module" src="js/edit.js"></script>
+</body>
+</html>

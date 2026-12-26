@@ -13,7 +13,8 @@ import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
-import { artworks } from './data.js';
+import './boot.js';
+import { artworks, contact, commissions } from './data.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -27,7 +28,7 @@ dlg.querySelector('.large-close').addEventListener('click', () => dlg.close());
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 function openLarge(i) {
   const a = artworks[i];
-  dImg.src = a.src; dImg.alt = a.alt;
+  dImg.src = a.src; dImg.alt = a.alt || a.title;
   dlg.querySelector('h2').textContent = a.title;
   dlg.querySelector('.large-stage').textContent = a.stage;
   dlg.showModal();
@@ -36,7 +37,9 @@ artworks.forEach((a, i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'art-card';
-  b.innerHTML = `<img src="${a.src}" alt="${a.alt}" width="${a.w}" height="${a.h}" loading="lazy"><h3>${a.title}</h3><p>${a.stage}</p>`;
+  b.innerHTML = '<img loading="lazy"><h3></h3><p></p>';
+  Object.assign(b.firstChild, { src: a.src, alt: a.alt || a.title, width: a.w, height: a.h });
+  b.children[1].textContent = a.title; b.children[2].textContent = a.stage;
   b.addEventListener('click', () => openLarge(i));
   cards.appendChild(b);
 });
@@ -46,20 +49,25 @@ document.querySelectorAll('.hall-caption .mask').forEach((m, i) => m.style.setPr
 if (!root.classList.contains('no3d')) startHall();
 
 function startHall() {
-  const RO = 14, RI = 9.4, H = 4.8;           // outer radius, inner radius, height
-  const RC = (RO + RI) / 2;                 // walking line
-  const TH_START = 0.22, TH_END = -0.9;    // walkable range (forward = decreasing angle)
-  const WALL_A = 0.4, WALL_B = -1.32;       // the two end walls
+  // The hall is as long as the collection. Works alternate between the outer and the inner wall,
+  // a pair every PAIR radians. A ring can only hold so many, so once the passage would close on
+  // itself the curve opens out instead: a wider ring, the same distance between paintings.
+  const PAIR = 0.46, WIDTH = 4.6, H = 4.8;
+  const hangs = [...artworks.keys()];
+  if (commissions || !hangs.length) hangs.push(-1);       // the empty frame: commissions open
+  const pairs = Math.max(2, Math.ceil(hangs.length / 2));
+  const BEFORE = 0.71, AFTER = 0.55;        // from the first wall to the first pair, from the last pair to the door
+  const k1 = Math.min(1, 5.3 / (BEFORE + (pairs - 1) * PAIR + AFTER));      // 1 until about 20 works, then smaller
+  const RC = 11.7 / k1, RO = RC + WIDTH / 2, RI = RC - WIDTH / 2;           // walking line, outer and inner radius
+  const WALL_A = 0.4;
+  const along = (d) => WALL_A - d * k1;     // angle at a distance down the passage (forward = decreasing angle)
+  const LAST = BEFORE + (pairs - 1) * PAIR;
+  const TH_START = along(0.18), TH_END = along(LAST + 0.13), WALL_B = along(LAST + AFTER);
   const PY = 1.75;                          // painting centre height
   const ART_H = 1.7;
 
   // hang plan: wall, angle
-  const plan = [
-    { art: 0, wall: 'outer', th: -0.2 },
-    { art: 1, wall: 'inner', th: -0.3 },
-    { art: 2, wall: 'outer', th: -0.66 },
-    { art: -1, wall: 'inner', th: -0.78 },   // empty frame: commissions open
-  ];
+  const plan = hangs.map((art, i) => ({ art, wall: i % 2 ? 'inner' : 'outer', th: along((i % 2 ? BEFORE : BEFORE - 0.11) + (i >> 1) * PAIR) }));
 
   const canvas = document.getElementById('hall-canvas');
   const small = Math.min(innerWidth, innerHeight) < 600;
@@ -79,17 +87,18 @@ function startHall() {
   scene.environmentIntensity = 0.6;
   scene.add(new HemisphereLight(0x5571a6, 0x3a2a1c, 1.7));
 
-  const span = WALL_A - WALL_B;
+  const span = WALL_A - WALL_B, SEG = Math.round(120 * Math.max(1, span / 1.72));
+  const LONG = (RC * span) / 20.1;            // how many times the length of the smallest hall
   // three.js cylinders start at +z and turn towards +x; convert our angle (x = cos, z = sin)
   const cylStart = Math.PI / 2 - WALL_A;
   const DADO = 0.95;                          // height of the panelled lower wall
-  const ring = (r, h, y, mat, seg = 120) => {
+  const ring = (r, h, y, mat, seg = SEG) => {
     const m = new Mesh(new CylinderGeometry(r, r, h, seg, 1, true, cylStart, span), mat);
     m.position.y = y; scene.add(m); return m;
   };
   // a moulding swept along the wall: points are [distance from the wall, height]
   const moulding = (wallR, into, pts, mat) => {
-    const m = new Mesh(new LatheGeometry(pts.map(([d, y]) => new Vector2(wallR + into * d, y)), 120, cylStart, span), mat);
+    const m = new Mesh(new LatheGeometry(pts.map(([d, y]) => new Vector2(wallR + into * d, y)), SEG, cylStart, span), mat);
     scene.add(m); return m;
   };
 
@@ -117,8 +126,8 @@ function startHall() {
   const RISE = 1.25, HALF = (RO - RI) / 2;
   const vaultAt = (k, out = 0) => [RC + (HALF + out) * Math.cos(k), H + (RISE + out) * Math.sin(k)];
   const vaultPts = Array.from({ length: 25 }, (_, i) => new Vector2(...vaultAt((i / 24) * Math.PI)));
-  const vaultSkin = tiled(plasterSet, 7, 1.6);
-  const vault = new Mesh(new LatheGeometry(vaultPts, 120, cylStart, span), new MeshStandardMaterial({
+  const vaultSkin = tiled(plasterSet, Math.round(7 * LONG), 1.6);
+  const vault = new Mesh(new LatheGeometry(vaultPts, SEG, cylStart, span), new MeshStandardMaterial({
     color: 0x2b3f68, map: vaultSkin.map, bumpMap: vaultSkin.surf, bumpScale: 1.2, roughness: 0.95, side: DoubleSide,
     emissive: 0xffffff, emissiveIntensity: 0.55,
     // v runs from the outer wall over the crown to the inner wall
@@ -136,7 +145,7 @@ function startHall() {
     for (let i = 20; i >= 0; i--) sh.lineTo(...vaultAt((i / 20) * Math.PI, -0.1));
     const rib = new ExtrudeGeometry(sh, { depth: 0.13, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1, steps: 1 });
     rib.translate(0, 0, -0.065);
-    const N = 11, ribs = new InstancedMesh(rib, new MeshStandardMaterial({ color: 0x2a3654, roughness: 0.75 }), N);
+    const N = Math.round(11 * LONG), ribs = new InstancedMesh(rib, new MeshStandardMaterial({ color: 0x2a3654, roughness: 0.75 }), N);
     const o = new Object3D();
     for (let i = 0; i < N; i++) { o.rotation.y = -(WALL_B + (span * (i + 0.5)) / N); o.updateMatrix(); ribs.setMatrixAt(i, o.matrix); }
     ribs.frustumCulled = false;
@@ -152,7 +161,7 @@ function startHall() {
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   });
   const oak = herringbone(TEX);
-  for (const t of [oak.map, oak.surf]) { t.repeat.set(12, 12); t.rotation = Math.PI / 4; }
+  for (const t of [oak.map, oak.surf]) { t.repeat.set((12 * RO) / 14, (12 * RO) / 14); t.rotation = Math.PI / 4; }
   const floorMat = new MeshStandardMaterial({ color: 0xc9b39a, map: oak.map, bumpMap: oak.surf, bumpScale: 0.22, roughnessMap: oak.surf, roughness: 1, side: DoubleSide });
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.uOuter = { value: strips[0] }; sh.uniforms.uInner = { value: strips[1] };
@@ -177,8 +186,11 @@ function startHall() {
         bool onInner = tI > 0.0 && tI < tO;
         float ft = onInner ? tI : tO;
         vec3 hit = vFl + rr * ft;
-        vec2 suv = vec2((atan(hit.z, hit.x) - (${WALL_B.toFixed(3)})) / ${span.toFixed(3)}, hit.y / ${STRIP_H.toFixed(1)});
-        float lod = clamp(0.8 + roughnessFactor * 3.6 + ft * 0.14, 0.0, 6.0);
+        // measured round from the far wall, so a hall longer than half a ring does not wrap
+        vec2 suv = vec2((mod(atan(hit.z, hit.x) - (${WALL_B.toFixed(3)}) + 0.3, 6.28319) - 0.3) / ${span.toFixed(3)}, hit.y / ${STRIP_H.toFixed(1)});
+        // a ray skimming the inner wall sweeps past many paintings at once and would only sparkle
+        float skim = onInner ? 1.0 - smoothstep(0.0, 0.3, sqrt(max(0.0, dI)) / (${RI.toFixed(2)} * sqrt(fa))) : 0.0;
+        float lod = clamp(0.8 + roughnessFactor * 3.6 + ft * 0.14 - ${Math.log2(LONG).toFixed(2)}, 0.0, 6.0);
         // wax smears reflections along the line of sight, so average three heights
         vec3 mirrored = vec3(0.0);
         for (int i = -1; i <= 1; i++) {
@@ -186,10 +198,10 @@ function startHall() {
           mirrored += (onInner ? textureLod(uInner, p, lod).rgb : textureLod(uOuter, p, lod).rgb) / 3.0;
         }
         float fres = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-eye, up)), 5.0);
-        outgoingLight += mirrored * (fres * 1.3 * (1.0 - 0.7 * roughnessFactor));
+        outgoingLight += mirrored * (1.0 - skim) * (fres * 1.3 * (1.0 - 0.7 * roughnessFactor));
         #include <opaque_fragment>`);
   };
-  const floor = new Mesh(new RingGeometry(RI, RO, 120, 1, WALL_B, span), floorMat);
+  const floor = new Mesh(new RingGeometry(RI, RO, SEG, 1, WALL_B, span), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.scale.y = -1;  // flip so angles match x = cos, z = sin
   floor.receiveShadow = true;
@@ -221,7 +233,7 @@ function startHall() {
   const farDoor = far.children.find((c) => c.userData.door);
   // the projector room's lamplight spills back in through the door
   const farLight = new PointLight(0xffb066, 5, 6, 1.6);
-  farLight.position.set(Math.cos(WALL_B + 0.08) * RC, 1.3, Math.sin(WALL_B + 0.08) * RC);
+  farLight.position.set(Math.cos(WALL_B + 0.08 * k1) * RC, 1.3, Math.sin(WALL_B + 0.08 * k1) * RC);
   scene.add(farLight);
 
   // ---------- paintings ----------
@@ -243,6 +255,8 @@ function startHall() {
       outgoingLight *= wash * vec3(1.0, 0.955, 0.875);
       #include <opaque_fragment>`);
   }
+  const LAMPS = 4;
+  const blank = canvasTex(4, 4, (g, w, h) => { g.fillStyle = '#1a2136'; g.fillRect(0, 0, w, h); });
   const pickables = [], loads = [], stops = [], dusts = [], hung = [];
   const seeds = mulberry(77);
   plan.forEach((p, idx) => {
@@ -262,10 +276,7 @@ function startHall() {
     part(new PlaneGeometry(w + 0.17, h + 0.17), matMat, 0, PY, 0.056).receiveShadow = true;
     let map;
     if (a) {
-      map = loader.load(a.src, () => paintStrips());
-      map.colorSpace = SRGBColorSpace;
-      map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      loads.push(new Promise((res) => { const im = new Image(); im.onload = im.onerror = res; im.src = a.src; }));
+      map = blank;        // the picture itself is fetched when the visitor is near enough to see it
     } else map = commissionTex();
     const face = part(new PlaneGeometry(w, h), screenMat(map, 0xffffff, true, museum), 0, PY, 0.059);
     face.userData = { stop: idx };
@@ -282,14 +293,7 @@ function startHall() {
     g.updateMatrixWorld(true);
     // The lamp's light is thrown from a little further out than the lamp itself: at the real
     // distance the top of the frame would burn white
-    const sp = new SpotLight(0xffab62, 19, 7.5, 0.86, 1, 1.3);
-    sp.position.copy(g.localToWorld(new Vector3(0, ly + 0.45, 1.15)));
-    sp.target.position.copy(g.localToWorld(new Vector3(0, PY - 0.35, 0)));
-    sp.castShadow = true;
-    sp.shadow.mapSize.set(512, 512);
-    sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.015; sp.shadow.radius = 5;
-    sp.shadow.autoUpdate = false; sp.shadow.needsUpdate = true;       // nothing here ever moves
-    scene.add(sp, sp.target);
+    const from = g.localToWorld(new Vector3(0, ly + 0.45, 1.15)), to = g.localToWorld(new Vector3(0, PY - 0.35, 0));
     // dust, only in the cone below the lamp
     const cone = makeShaft({ noise: null, color: 0xffc78c, power: 0, mouth: 0.3, radius: RO, floorY: 0 });
     cone.set(g.localToWorld(new Vector3(0, ly + 0.03, 0.27)),
@@ -298,9 +302,53 @@ function startHall() {
     motes.material.uniforms.uGain.value = 1.5;
     scene.add(motes);
     dusts.push({ cone, motes });
-    hung.push({ p, w, h, map, ly });
+    hung.push({ p, w, h, map, ly, g, face, motes, from, to, a });
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
   });
+
+  // Lamps cost the same however many paintings there are: a few real lights serve the nearest works.
+  // One moves on only while it is dark, so walking up to a painting looks like its lamp waking up.
+  const lamps = Array.from({ length: Math.min(LAMPS, hung.length) }, () => {
+    const sp = new SpotLight(0xffab62, 0, 7.5, 0.86, 1, 1.3);
+    sp.castShadow = true;
+    sp.shadow.mapSize.set(512, 512);
+    sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.015; sp.shadow.radius = 5;
+    sp.shadow.autoUpdate = false;
+    scene.add(sp, sp.target);
+    return { sp, at: null };
+  });
+  // how far round the curve anything can still be seen past the inner wall
+  const SEEN = Math.acos(RI / RC) + Math.acos(RI / RO) + 0.12 * k1;
+  function load(o) {
+    if (!o.a || o.asked) return;
+    o.asked = true;
+    loads.push(new Promise((res) => {
+      o.map = loader.load(o.a.src, (t) => { o.face.material.map = t; paintStrips(); res(); }, undefined, res);
+      o.map.colorSpace = SRGBColorSpace;
+      o.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }));
+  }
+  let motesOn = true;
+  function serve(at) {
+    hung.forEach((o) => {
+      const ahead = at - o.p.th;             // positive in front of the visitor
+      if (ahead < SEEN + 0.3 * k1 && ahead > -0.8 * k1) load(o);
+      o.g.visible = ahead < SEEN && ahead > -0.6 * k1;
+      o.motes.visible = motesOn && o.g.visible;
+    });
+    const near = hung.map((o) => ({ o, d: Math.abs(at - 0.3 * k1 - o.p.th) })).sort((x, y) => x.d - y.d);
+    const edge = near[lamps.length]?.d ?? Infinity, mine = near.slice(0, lamps.length);
+    const free = lamps.filter((l) => !mine.some((n) => n.o === l.at));
+    mine.forEach(({ o, d }) => {
+      let l = lamps.find((x) => x.at === o);
+      if (!l) {
+        l = free.pop(); l.at = o;
+        l.sp.position.copy(o.from); l.sp.target.position.copy(o.to); l.sp.target.updateMatrixWorld();
+        l.sp.shadow.needsUpdate = true;
+      }
+      l.sp.intensity = 19 * MathUtils.smoothstep(edge - d, 0, 0.16 * k1);
+    });
+  }
 
   // what the floor mirrors: each wall unrolled, with its lamps, paintings and gold line
   function paintStrips() {
@@ -311,6 +359,7 @@ function startHall() {
       l.addColorStop(0, '#0a0e18'); l.addColorStop(1 - H / STRIP_H, '#3a2817'); l.addColorStop(1 - H / STRIP_H + 0.08, '#101a2e'); l.addColorStop(0.8, '#0e1628'); l.addColorStop(1, '#05070c');
       g.fillStyle = l; g.fillRect(0, 0, W, Hh);
       hung.filter((o) => o.p.wall === wall).forEach(({ p, w, h, map, ly }) => {
+        if (!map) return;
         const x = X(p.th), pool = g.createRadialGradient(0, 0, 0, 0, 0, 1);
         pool.addColorStop(0, 'rgba(226,150,84,.62)'); pool.addColorStop(0.5, 'rgba(150,96,56,.26)'); pool.addColorStop(1, 'rgba(120,80,50,0)');
         g.save(); g.translate(x, Y(PY + 0.35)); g.scale(w * mx * 1.05, h * my * 1.1); g.fillStyle = pool; g.fillRect(-1, -1, 2, 2); g.restore();
@@ -322,11 +371,12 @@ function startHall() {
         }
         g.fillStyle = '#ffd9a0'; g.fillRect(x - 0.4 * mx, Y(ly + 0.06), 0.8 * mx, 3);
       });
-      g.fillStyle = '#ffcf8a'; g.fillRect(0, Y(H - 0.02), W, 4);
+      // the cove light, fainter in a long hall, where this picture is read more sharply
+      g.globalAlpha = 1 / (LONG * LONG); g.fillStyle = '#ffcf8a'; g.fillRect(0, Y(H - 0.02), W, 4); g.globalAlpha = 1;
       // the lit door at the far end
-      const d = g.createLinearGradient(0, 0, W * 0.07, 0);
+      const d = g.createLinearGradient(0, 0, (W * 0.07) / LONG, 0);
       d.addColorStop(0, 'rgba(255,170,90,.55)'); d.addColorStop(1, 'rgba(255,170,90,0)');
-      g.fillStyle = d; g.fillRect(0, Y(2.6), W * 0.07, Hh - Y(2.6));
+      g.fillStyle = d; g.fillRect(0, Y(2.6), (W * 0.07) / LONG, Hh - Y(2.6));
       strips[k].needsUpdate = true;
     });
   }
@@ -359,9 +409,10 @@ function startHall() {
     camera.lookAt(pos.x + dir.x * 5, pos.y + (dir.y + p.pitch) * 5, pos.z + dir.z * 5);
   }
 
-  let target = TH_START - 0.1, th = TH_START + 0.12;
+  let target = TH_START - 0.1 * k1, th = TH_START + 0.12 * k1;
   let mode = 'walk', focused = -1, glide = null;
   let pose = walkPose(th);
+  serve(th);
 
   function startGlide(to, dur = 950) { glide = { from: { ...pose }, to, t0: performance.now(), dur }; }
   function focus(i) {
@@ -372,7 +423,7 @@ function startHall() {
   function stepBack() {
     if (mode !== 'focus') return;
     mode = 'walk';
-    target = th = MathUtils.clamp(pose.th + 0.12, TH_END, TH_START);
+    target = th = MathUtils.clamp(pose.th + 0.12 * k1, TH_END, TH_START);
     startGlide(walkPose(th));
     focused = -1;
     ui();
@@ -383,7 +434,7 @@ function startHall() {
     e.preventDefault();
     if (mode === 'focus') { stepBack(); return; }
     const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    target = MathUtils.clamp(target - d * 0.0008, TH_END, TH_START);
+    target = MathUtils.clamp(target - d * 0.0008 * k1, TH_END, TH_START);
   }, { passive: false });
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, t: target, moved: false }; canvas.setPointerCapture(e.pointerId); });
@@ -393,7 +444,7 @@ function startHall() {
       if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; canvas.classList.add('dragging'); if (mode === 'focus') stepBack(); drag.t = target; drag.x = e.clientX; drag.y = e.clientY; }
       if (drag.moved && mode === 'walk') {
         const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-        target = MathUtils.clamp(drag.t + d * (portrait() ? 0.0034 : 0.0018), TH_END, TH_START);
+        target = MathUtils.clamp(drag.t + d * (portrait() ? 0.0034 : 0.0018) * k1, TH_END, TH_START);
       }
       return;
     }
@@ -423,7 +474,7 @@ function startHall() {
     let i;
     if (mode === 'focus') i = focused + d;
     else {
-      const ahead = stops.map((s, k) => ({ k, dd: th - s.th })).filter((o) => (d > 0 ? o.dd > 0.03 : o.dd < -0.03));
+      const ahead = stops.map((s, k) => ({ k, dd: th - s.th })).filter((o) => (d > 0 ? o.dd > 0.03 * k1 : o.dd < -0.03 * k1));
       if (!ahead.length) return;
       i = d > 0 ? ahead[0].k : ahead[ahead.length - 1].k;
     }
@@ -433,7 +484,7 @@ function startHall() {
   function openFocused() {
     const s = stops[focused];
     if (s.art >= 0) openLarge(s.art);
-    else location.href = 'mailto:Tangys.25@ichat.sp.edu.sg?subject=Art%20commission';
+    else if (commissions) location.href = `mailto:${contact.email}?subject=Art%20commission`;
   }
 
   const ray = new Raycaster();
@@ -482,17 +533,17 @@ function startHall() {
   }
   function nearUI() {
     if (mode !== 'walk') return;
-    let best = -1, bd = 0.22;
-    stops.forEach((s, k) => { const d = th - s.th; if (d > -0.06 && d < bd) { bd = d; best = k; } });
+    let best = -1, bd = 0.22 * k1;
+    stops.forEach((s, k) => { const d = th - s.th; if (d > -0.06 * k1 && d < bd) { bd = d; best = k; } });
     if (best === lastNear) return;
     lastNear = best;
     nowLabel.textContent = best >= 0 ? 'Passing' : '';
-    nowTitle.textContent = best >= 0 ? stops[best].title : (th < TH_END + 0.05 ? 'The door back to the well' : '');
+    nowTitle.textContent = best >= 0 ? stops[best].title : (th < TH_END + 0.05 * k1 ? 'The door back to the well' : '');
   }
 
   const finish = makeFinish(renderer, scene, camera, {
     small, vignette: 0.55,
-    onLevel(q) { dusts.forEach(({ motes }) => { motes.visible = q < 2; }); },
+    onLevel(q) { motesOn = q < 2; },
     onResize(w, h, px) {
       camera.aspect = w / h;
       camera.fov = w < h ? 84 : 66;
@@ -529,6 +580,7 @@ function startHall() {
       }
       dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
       apply(pose);
+      serve(pose.th);
       nearUI();
       finish.render(now);
     } else finish.pause();

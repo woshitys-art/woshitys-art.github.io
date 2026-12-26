@@ -18,11 +18,14 @@ import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
+import './boot.js';
 import { projects, books } from './data.js';
+import { makeClock } from './clock.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
+const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
 
 // ---------- plain project list (works with or without the 3D well) ----------
 const list = document.getElementById('project-list');
@@ -30,15 +33,19 @@ for (const p of projects) {
   const el = document.createElement('article');
   el.className = 'project';
   el.innerHTML = `
-    <button class="project-media" type="button" aria-label="Open the ${p.slides.length} slides of ${p.name}">
-      <img src="${p.slides[0].src}" alt="${p.slides[0].alt}" loading="lazy">
-    </button>
+    <button class="project-media" type="button"><img loading="lazy"></button>
     <div>
-      <h3>${p.name}</h3>
-      <p class="module">${p.module}</p>
-      <p>${p.summary}</p>
-      <button class="btn btn-line" type="button">See the ${p.slides.length} slides</button>
+      <h3></h3>
+      <p class="module"></p>
+      <p></p>
+      <button class="btn btn-line" type="button"></button>
     </div>`;
+  const n = p.slides.length, slides = n === 1 ? 'slide' : `${n} slides`;
+  const [title, module, summary] = el.querySelectorAll('h3, p');
+  title.textContent = p.name; module.textContent = p.module; summary.textContent = p.summary;
+  Object.assign(el.querySelector('img'), { src: p.slides[0].src, alt: p.slides[0].alt || p.slides[0].caption });
+  el.querySelector('.project-media').setAttribute('aria-label', `Open the ${slides} of ${p.name}`);
+  el.querySelector('.btn').textContent = `See the ${slides}`;
   el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => openProject(p.id)));
   list.appendChild(el);
 }
@@ -67,6 +74,7 @@ function startWell() {
   const PER_RING = 16;
   const RING_GAP = 1.55;
   const EYE = 1.72;
+  const MAX_LINING = 24;         // different slides shown on the way down
   const DOOR_ANGLE = MathUtils.degToRad(212);
   const FRONT_A = -Math.PI / 2 - 0.4;   // centre of the screens the projector plays on, a little left
 
@@ -281,8 +289,10 @@ function startWell() {
   const mixed = [];
   for (let i = 0; mixed.length < allSlides.length; i++) byProject.forEach((g) => { if (g[i]) mixed.push(g[i]); });
   const high = slots.filter((s) => s.ring >= 3);
+  // with a lot of work, a fair mix of it lines the shaft; every slide is a picture to load and keep
+  const lining = allSlides.length > MAX_LINING ? mixed.slice(0, MAX_LINING) : allSlides;
   for (let copy = 0; copy < 2; copy++) {
-    allSlides.forEach((sl) => {
+    lining.forEach((sl) => {
       for (let tries = 0; tries < 40; tries++) {
         const s = high[Math.floor(rnd() * high.length)];
         if (lit.has(s)) continue;
@@ -310,7 +320,10 @@ function startWell() {
   // dark monitors: faint page wireframes that scroll, four variants
   const darkTextures = [];
   const darkGroups = [[], [], [], []];
-  slots.forEach((s) => { if (!lit.has(s) && s.ring >= 2) darkGroups[Math.floor(rnd() * 4)].push(s); });
+  // three screens over the front wall tell the date, the day and the time in Singapore
+  const off = (s) => Math.atan2(Math.sin(s.a + Math.PI / 2), Math.cos(s.a + Math.PI / 2));     // from straight ahead
+  const clockSlots = slots.filter((s) => s.ring === 2).sort((a, b) => Math.abs(off(a)) - Math.abs(off(b))).slice(0, 3).sort((a, b) => off(a) - off(b));
+  slots.forEach((s) => { if (!lit.has(s) && s.ring >= 2) { const k = Math.floor(rnd() * 4); if (!clockSlots.includes(s)) darkGroups[k].push(s); } });
   darkGroups.forEach((group, k) => {
     const tex = gradientTex(256, 512, (g, w, h) => paintWireframe(g, w, h, mulberry(31 + k)));
     tex.wrapT = RepeatWrapping;
@@ -343,6 +356,13 @@ function startWell() {
     scene.add(m);
     litMeshes.push(m);
   }
+
+  const clock = makeClock();
+  clockSlots.forEach((slot, i) => {
+    const m = new Mesh(screenGeo, screenMat(clock.textures[i]));
+    place(m, slot, 0.065);
+    scene.add(m);
+  });
 
   // ---------- the front wall: the screens the projector plays on ----------
   const getTex = (src) => {
@@ -566,13 +586,20 @@ function startWell() {
   nameplate('Projects', levels[1] - 0.062);
   const LEAN = [0.012, 0.05, 0.044, -0.01, -0.012, 0.035, 0.04, 0.01];
   const PER_ROW = Math.ceil(books.length / 2);
+  const ROW_W = SHW - 0.07;
   [2, 1].forEach((row, r) => {
     const mine = books.slice(r * PER_ROW, (r + 1) * PER_ROW).map((b, n) => {
       const i = r * PER_ROW + n;
       return { b, h: 0.42 + ((i * 37) % 7) * 0.016, t: 0.084 + ((i * 13) % 4) * 0.012, lean: LEAN[i % LEAN.length], turn: ((i * 29) % 5 - 2) * 0.012, z: 0.018 + ((i * 17) % 4) * 0.007 };
     });
-    const stack = r === 1 ? 0.47 : 0;           // room for a few books lying flat
-    const end = standRow(row, [...mine, ...fillerRun(30, mine.at(-1).lean)], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack, (it, pos, rot) => {
+    // as books are added the shelf makes room: first the pile lying flat goes, then books get slimmer
+    const need = mine.reduce((s, b) => s + b.t + 0.012, 0);
+    const stack = r === 1 && need < ROW_W - 0.47 ? 0.47 : 0;
+    if (need > ROW_W - 0.06) {
+      const k = (ROW_W - 0.06 - mine.length * 0.005) / mine.reduce((s, b) => s + b.t, 0);
+      mine.forEach((b) => { b.t *= k; b.lean = 0.012; });
+    }
+    const end = standRow(row, [...mine, ...fillerRun(30, mine.at(-1)?.lean ?? 0.02)], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack, (it, pos, rot) => {
       if (!it.b) { bakeAt(it, pos, rot); return; }
       const skin = { bumpMap: hide, bumpScale: 0.7, roughnessMap: hide, roughness: 0.95 };
       const spine = new MeshStandardMaterial({ map: spineTex(it.b), ...skin });
@@ -594,7 +621,8 @@ function startWell() {
     }
   });
   // a few on the bottom shelf, propped against the right side beside the reels
-  standRow(0, Array.from({ length: 7 }, (_, i) => fillerSpec(-0.02 - 0.012 * i)), SHW / 2 - 0.4, SHW / 2 - 0.03, bakeAt);
+  const onShelf = projects.slice(0, MAX_REELS);
+  if (onShelf.length <= 3) standRow(0, Array.from({ length: 7 }, (_, i) => fillerSpec(-0.02 - 0.012 * i)), SHW / 2 - 0.4, SHW / 2 - 0.03, bakeAt);
   shelf.add(new Mesh(mergeGeometries(fillLeather), fillerMat), new Mesh(mergeGeometries(fillPaper), pageMat));
 
   shelf.position.copy(SHELF_AT);
@@ -659,11 +687,12 @@ function startWell() {
   }
   document.querySelector('[data-shelf]').addEventListener('click', () => { guide.off(); openBook(null); });
 
-  const REEL_COLORS = { epd: '#f2a33a', wfp: '#3fb6a8', delta: '#7d95ff' };
-  const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
-  const tapes = projects.map((p, i) => {
-    const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id], proj.steel, scene.environment);
-    const home = new Vector3(-SHW / 2 + 0.3 + i * 0.4, levels[0] + 0.02 + 0.194, 0.09).applyMatrix4(shelf.matrixWorld);
+  // up to three reels stand face on; more of them close up and turn edge on, like records in a rack
+  const reelGap = Math.min(0.4, 1.14 / Math.max(1, onShelf.length - 1));
+  const reelTurn = reelGap > 0.37 ? 0 : Math.asin(Math.min(0.97, 0.105 / reelGap)) + 0.06;
+  const tapes = onShelf.map((p, i) => {
+    const t = buildTape(p.color, p.reel, proj.steel, scene.environment);
+    const home = new Vector3(-SHW / 2 + 0.3 + i * reelGap, levels[0] + 0.02 + 0.194, 0.09).applyMatrix4(shelf.matrixWorld);
     t.position.copy(home);
     Object.assign(t.userData, { project: p.id, home, homeQ: null });
     scene.add(t);
@@ -672,7 +701,7 @@ function startWell() {
   const lean = [0.42, 0.36, 0.3];
   tapes.forEach((t, i) => {
     t.quaternion.copy(shelf.quaternion);
-    t.rotateY(lean[i]);             // turned so the edge and both plates show
+    t.rotateY(Math.max(lean[i] ?? 0.3, reelTurn));             // turned so the edge and both plates show
     t.rotateX(-0.08);               // leaning back against the shelf
     t.userData.homeQ = t.quaternion.clone();
   });
@@ -799,7 +828,7 @@ function startWell() {
       f.tape.userData.tail.visible = false;       // the loose end becomes the leader
       if (!reduce) run.bump = 0.45;
       const L = proj.leader;
-      L.material.color.set(REEL_COLORS[p.id]);
+      L.material.color.set(p.color);
       L.geometry.setDrawRange(0, 0); L.visible = true;
       f.stage = 'thread'; f.t0 = now;
       return;
@@ -1006,11 +1035,11 @@ function startWell() {
       step(now) {
         if (!on) return;
         const W = stage.clientWidth, wide = W > 820;
-        const a = place(tapes[0].userData.home), b = place(mount.getWorldPosition(hub));
+        const a = place(tapes[0]?.userData.home ?? SHELF_AT), b = place(mount.getWorldPosition(hub));
         const spots = {
           reel: [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) - 26],
           screen: (() => { const p = place(at.copy(front[GUIDE_SCREEN].base).setY(front[GUIDE_SCREEN].base.y - SH * 0.62)); return p; })(),
-          book: place(bookMeshes[5].getWorldPosition(book)),
+          book: place((bookMeshes[5] ?? bookMeshes.at(-1) ?? shelf).getWorldPosition(book)),
           door: place(doorMid),
         };
         notes.forEach((n) => {
@@ -1051,7 +1080,7 @@ function startWell() {
   landing.querySelectorAll('a,button').forEach((el) => el.setAttribute('tabindex', '-1'));
   landing.querySelectorAll('[data-project]').forEach((b) => b.addEventListener('click', () => {
     const t = tapes.find((x) => x.userData.project === b.dataset.project);
-    if (loaded === t) openProject(b.dataset.project); else loadTape(t);
+    if (!t || loaded === t) openProject(b.dataset.project); else loadTape(t);
   }));
 
   // ---------- picking ----------
@@ -1278,6 +1307,7 @@ function startWell() {
       });
       stepTapes(now);
       guide.step(now);
+      clock.step();
       stepBook(now);
       stepFlying(now);
       finish.render(now);
@@ -1656,9 +1686,9 @@ function buildTape(color, [big, small], st, env) {
     g.fillStyle = '#0d1116'; g.beginPath(); g.arc(128, 128, 119, 0, Math.PI * 2); g.fill();
     g.strokeStyle = color; g.globalAlpha = 0.5; g.lineWidth = 2; g.beginPath(); g.arc(128, 128, 107, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
     g.textAlign = 'center';
-    g.fillStyle = '#ede6d8'; g.font = '800 72px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 99);
+    g.fillStyle = '#ede6d8'; g.font = '800 72px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 99, 176);
     g.fillStyle = color; g.font = '600 29px "Plex", sans-serif';
-    small.split(' ').forEach((w, k) => g.fillText(w, 128, 177 + k * 29));
+    small.split(' ').slice(0, 2).forEach((w, k) => g.fillText(w, 128, 177 + k * 29, 124));
     tx.needsUpdate = true;
   };
   print(); document.fonts?.ready.then(print);

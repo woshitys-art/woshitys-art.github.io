@@ -11,6 +11,7 @@ Live site: https://woshitys-art.github.io
 
 ## Files
 - `index.html`, `art.html` pages
+- `edit.html` the editor, and `content.json` everything it edits
 - `css/` styles
 - `src/` JavaScript source (three.js scenes, data, slide viewer)
 - `js/` bundled JavaScript that the pages load (built from `src/`)
@@ -27,12 +28,18 @@ Live site: https://woshitys-art.github.io
 - If frames stay slower than about 21 ms, the page lowers its own sharpness, twice at most and never below 0.8 of a pixel. It ignores slow frames while a dialog is open. Add `?quality=0`, `1` or `2` to the address to look at one level.
 - `src/doorway.js` draws the doorways: one flat pane that traces each eye line into a passage, so the view shifts as you move.
 
-## Filling in the bookshelf
-Each certificate or event is a book in `books` in `src/data.js`.
-1. Put the files in `img/books/<id>/` (for example `img/books/maritime/`).
-2. List certificates in `certs` and photos in `photos`, each as `{ src, caption }`. Add `wide: true` to landscape pictures so two share a page.
-3. Optionally set `cover` to an image; leave it out for a plain cloth cover.
-4. Rebuild the JavaScript (below). Books with nothing listed show labelled empty pages. Clicking a picture in an open book shows it full size.
+## Changing what is on the site
+Open https://woshitys-art.github.io/edit.html. It edits every artwork, book, project, picture and piece of text, shows a preview, and publishes to this repository. It can be installed as an app from the browser menu.
+- Publishing needs a GitHub fine-grained token for this repository with Contents: Read and write. The page explains how to make one. The token stays in that browser and is sent only to GitHub.
+- Drafts stay in the browser until published. Pictures are scaled down and lose their location data before they are uploaded.
+- Everything is stored in `content.json`, which the pages read when they open, so no rebuild is needed. Publishing also writes the words into `index.html` and `art.html` for search engines.
+- A removed picture disappears from the site but stays in this repository's history, which is public.
+
+The rooms fit themselves to the content:
+- **Hallway:** a pair of paintings every 5 metres or so. The hall gets longer with each pair; past about 20 works the curve opens out so it never closes on itself. Four real lamps follow the visitor however many works there are.
+- **Bookshelf:** two rows in A to Z order. The lying pile goes first, then books get slimmer.
+- **Reels:** up to three face the room, more turn edge on. The shelf holds 12; later projects open from their button or the plain version.
+- **Clock:** three screens over the front wall show the date, the day and the time in Singapore (`src/clock.js`).
 
 ## Rebuilding the JavaScript
 After editing `src/`, rebuild with esbuild and three.js installed:
@@ -40,6 +47,7 @@ After editing `src/`, rebuild with esbuild and three.js installed:
 ```
 npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js --alias:three-addons=./node_modules/three/examples/jsm
 npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js --alias:three-addons=./node_modules/three/examples/jsm
+npx esbuild src/edit.js --bundle --format=esm --minify --outfile=js/edit.js
 ```
 
 Artwork and slide images are copyrighted by their creators and are not licensed for reuse.

@@ -69,7 +69,7 @@ function build() {
 function render() {
   const s = current.slides[index];
   img.src = s.src;
-  img.alt = s.alt;
+  img.alt = s.alt || s.caption;
   cap.textContent = s.caption;
   count.textContent = `${index + 1} of ${current.slides.length}`;
   prevBtn.disabled = index === 0;
