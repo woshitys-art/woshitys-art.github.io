@@ -9,8 +9,16 @@ import {
   SphereGeometry, TorusGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3,
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
-  AdditiveBlending, BufferGeometry, Float32BufferAttribute, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
+  AdditiveBlending, BufferGeometry, LatheGeometry, TubeGeometry, CatmullRomCurve3, MeshPhysicalMaterial,
+  Shape, Path, ExtrudeGeometry, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator, Points, PointsMaterial, Float32BufferAttribute, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
+import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three-addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three-addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three-addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three-addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three-addons/postprocessing/OutputPass.js';
 import { projects, books } from './data.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
@@ -63,12 +71,45 @@ function startWell() {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  const small = Math.min(innerWidth, innerHeight) < 600;
 
   const scene = new Scene();
   scene.background = new Color(0x07090d);
   scene.fog = new FogExp2(0x07090d, 0.052);
 
   const camera = new PerspectiveCamera(55, 1, 0.05, 140);
+  // faint studio reflections so chrome and lacquer read as metal, not plastic
+  {
+    const pm = new PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.12;
+    pm.dispose();
+  }
+  // post: bloom on the bright bits (LEDs, lens, door), then a soft vignette and film grain
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.45, 0.5, 1.0);
+  composer.addPass(bloom);
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.55 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uVig; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv);
+        vec2 q = vUv - 0.5;
+        float v = smoothstep(0.85, 0.2, length(q * vec2(1.0, 1.15)));
+        c.rgb *= mix(1.0 - uVig, 1.0, v);
+        c.rgb += (h(vUv * 1000.0 + uTime) - 0.5) * 0.018;
+        gl_FragColor = c;
+      }`,
+  });
+  composer.addPass(grade);
+  composer.addPass(new OutputPass());
 
   scene.add(new AmbientLight(0x8a96a8, 0.35));
   scene.add(new HemisphereLight(0x33405a, 0x120c06, 0.4));
@@ -82,7 +123,9 @@ function startWell() {
   wall.position.y = FLOOR + shaftH / 2 - 0.5;
   scene.add(wall);
 
-  const floor = new Mesh(new CircleGeometry(R + 0.1, 96), new MeshStandardMaterial({ color: 0x15171a, roughness: 0.85 }));
+  const floorTex = concreteTex();
+  const floor = new Mesh(new CircleGeometry(R + 0.1, 96), new MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.92, metalness: 0, map: floorTex }));
+  floor.receiveShadow = true;
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = FLOOR;
   scene.add(floor);
@@ -104,7 +147,7 @@ function startWell() {
     r.addColorStop(1, 'rgba(242,140,50,0)');
     g.fillStyle = r; g.fillRect(0, 0, w, w);
   });
-  const pool = new Mesh(new PlaneGeometry(6, 6), new MeshBasicMaterial({ map: poolTex, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+  const pool = new Mesh(new PlaneGeometry(6, 6), new MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2;
   scene.add(pool);
 
@@ -113,6 +156,11 @@ function startWell() {
   const spot = new SpotLight(0xffa64a, 60, 12, 0.42, 0.6, 1.6);
   spot.position.set(PJ.x - 0.4, FLOOR + 6.5, PJ.z + 2.4);
   spot.target.position.copy(PJ);
+  spot.castShadow = true;
+  spot.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  spot.shadow.camera.near = 2; spot.shadow.camera.far = 13;
+  spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.02;
+  spot.shadow.radius = 5;
   scene.add(spot, spot.target);
 
   // ---------- the door to the art hallway ----------
@@ -139,7 +187,7 @@ function startWell() {
   door.position.set(Math.cos(DOOR_ANGLE) * (R - 0.02), FLOOR, Math.sin(DOOR_ANGLE) * (R - 0.02));
   door.lookAt(0, FLOOR, 0);
   scene.add(door);
-  const doorLight = new PointLight(0x8aa6ff, 10, 7, 1.6);
+  const doorLight = new PointLight(0x8aa6ff, 6, 6, 1.8);
   doorLight.position.copy(door.position).multiplyScalar(0.86).setY(FLOOR + 1.4);
   scene.add(doorLight);
 
@@ -277,10 +325,42 @@ function startWell() {
   const hoverCorners = [0, 1, 2, 3].map(() => new Vector3());
   const HC = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
   let flick = 0;
+  // a soft fill so the projector's body reads from the visitor's side
+  const fill = new PointLight(0xffe2bf, 2.2, 3, 1.6);
+  fill.position.copy(PJ).add(new Vector3(0.6, 1.4, -1.2));
+  scene.add(fill);
+  // dust drifting through the beam: each mote keeps a place in the cone (depth, across, up)
+  const DUST = small ? 140 : 280;
+  const dustSeed = mulberry(41);
+  const dustP = Array.from({ length: DUST }, () => [0.15 + dustSeed() * 0.8, dustSeed(), dustSeed(), dustSeed() * 6.28]);
+  const dustGeo = new BufferGeometry();
+  dustGeo.setAttribute('position', new Float32BufferAttribute(new Float32Array(DUST * 3), 3));
+  const dustTex = gradientTex(32, 32, (g, w) => {
+    const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    r.addColorStop(0, 'rgba(255,240,215,1)'); r.addColorStop(1, 'rgba(255,240,215,0)');
+    g.fillStyle = r; g.fillRect(0, 0, w, w);
+  });
+  const dust = new Points(dustGeo, new PointsMaterial({ map: dustTex, size: 0.022, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  dust.frustumCulled = false;
+  scene.add(dust);
+  const _q = [new Vector3(), new Vector3(), new Vector3()];
+  function stepDust(t) {
+    const pos = dustGeo.attributes.position;
+    const c = beamNow.corners;
+    dustP.forEach(([d, u, v, ph], i) => {
+      const uu = (u + Math.sin(t * 0.07 + ph) * 0.05 + 1) % 1, vv = (v + t * 0.01 + Math.cos(t * 0.05 + ph) * 0.03) % 1;
+      // bilinear point on the lit rectangle, then back toward the lens
+      _q[0].copy(c[0]).lerp(c[1], uu); _q[1].copy(c[3]).lerp(c[2], uu); _q[2].copy(_q[0]).lerp(_q[1], vv);
+      _q[2].lerp(_from, 1 - d);
+      pos.setXYZ(i, _q[2].x, _q[2].y, _q[2].z);
+    });
+    pos.needsUpdate = true;
+  }
 
   // ---------- the bookshelf: certificates and events ----------
   const shelf = new Object3D();
-  const wood = new MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.75 });
+  const woodTex = woodGrainTex();
+  const wood = new MeshStandardMaterial({ color: 0x6a4a30, roughness: 0.55, metalness: 0.02, map: woodTex });
   const SHW = 1.7, SHH = 2.32, SHD = 0.36;
   const board = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), wood); m.position.set(x, y, z); shelf.add(m); return m; };
   board(0.05, SHH, SHD, -SHW / 2, SHH / 2, 0);
@@ -334,8 +414,17 @@ function startWell() {
   shelf.position.set(2.25, FLOOR, 0.5);
   shelf.rotation.y = -1.05;        // front faces left, toward the projector
   scene.add(shelf);
+  shelf.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   shelf.updateMatrixWorld(true);
-  const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
+  // a warm reading light over the shelf, casting the books' shadows
+  const shelfSpot = new SpotLight(0xffc98a, 13, 7, 0.55, 0.75, 1.5);
+  shelfSpot.position.copy(shelf.position).add(new Vector3(-1.4, 3.4, 1.6));
+  shelfSpot.target.position.copy(shelf.position).setY(FLOOR + 1.1);
+  shelfSpot.castShadow = true;
+  shelfSpot.shadow.mapSize.set(1024, 1024);
+  shelfSpot.shadow.bias = -0.0005; shelfSpot.shadow.normalBias = 0.015; shelfSpot.shadow.radius = 4;
+  scene.add(shelfSpot, shelfSpot.target);
+  const shelfLight = new PointLight(0xffc27a, 3, 4, 1.6);
   shelfLight.position.set(1.0, FLOOR + 2.1, 2.2);
   scene.add(shelfLight);
   let bookFly = null;
@@ -492,16 +581,38 @@ function startWell() {
     camera.quaternion.multiply(rollQ);
   }
 
-  function readScroll() {
-    const top = fall.offsetTop;
-    const span = fall.offsetHeight - innerHeight;
-    pTarget = MathUtils.clamp((scrollY - top) / span, 0, 1);
+  // the fall plays by itself once started: a click on the button, the scene, a key,
+  // or the first scroll down at the top of the page
+  let intro = null;               // { t0 } while the fall plays
+  const FALL_MS = 4600;
+  function startFall() {
+    if (intro || pTarget > 0) return;
+    intro = { t0: performance.now() };
+    document.documentElement.classList.add('falling');
   }
-  addEventListener('scroll', readScroll, { passive: true });
+  function readScroll() {
+    if (intro) pTarget = Math.min(1, (performance.now() - intro.t0) / FALL_MS);
+  }
+  document.querySelector('[data-start]')?.addEventListener('click', startFall);
+  canvas.addEventListener('click', () => { if (pTarget === 0) startFall(); });
+  addEventListener('wheel', (e) => {
+    if (pTarget === 0 && scrollY < 4 && e.deltaY > 0) { e.preventDefault(); startFall(); }
+  }, { passive: false });
+  addEventListener('keydown', (e) => {
+    if (pTarget === 0 && scrollY < 4 && ['ArrowDown', 'PageDown', ' '].includes(e.key) && e.target === document.body) { e.preventDefault(); startFall(); }
+  });
+  let touchY = null;
+  addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+  addEventListener('touchmove', (e) => {
+    if (pTarget === 0 && scrollY < 4 && touchY != null && touchY - e.touches[0].clientY > 30) { startFall(); touchY = null; }
+  }, { passive: true });
 
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
     renderer.setSize(w, h, false);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
+    bloom.resolution.set(w / 2, h / 2);
     camera.aspect = w / h;
     camera.fov = w < h ? 68 : 55;
     camera.updateProjectionMatrix();
@@ -672,11 +783,13 @@ function startWell() {
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
+    const dtp = Math.min(0.25, (now - last) / 1000);   // the fall keeps time even on slow frames
     last = now;
     const visible = scrollY < fall.offsetTop + fall.offsetHeight;
     if (visible && !document.hidden) {
+      readScroll();
       const prev = pShown < 0 ? pTarget : pShown;
-      pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dt / 0.5));
+      pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dtp / 0.5));
       const v = Math.abs(pShown - prev) / Math.max(dt, 1e-3);
       speed += (v - speed) * Math.min(1, dt * 6);
       if (override) {
@@ -702,9 +815,10 @@ function startWell() {
       proj.leds[0].material.color.setHex(Math.sin(tt * 3.1) > 0 ? 0xff3b30 : 0x3a0b08);
       proj.leds[1].material.color.setHex(loaded ? 0xf2a33a : (Math.sin(tt * 0.9) > 0 ? 0xf2a33a : 0x3a2608));
       proj.leds[2].material.color.setHex(loaded ? 0x34d058 : 0x0b2a12);
+      proj.leds.forEach((m) => m.material.color.multiplyScalar(3));
       flick = Math.max(0, flick - dt);
       const lvl = Math.min(proj.levels.length, Math.round(1 + speed * 60 + (loaded ? 2 : 0) + Math.abs(Math.sin(tt * 7)) * 1.5 + flick * 12));
-      proj.levels.forEach((m, i) => m.material.color.setHex(i < lvl ? m.userData.on : 0x15181c));
+      proj.levels.forEach((m, i) => m.material.color.setHex(i < lvl ? m.userData.on : 0x15181c).multiplyScalar(i < lvl ? 2.4 : 1));
       // the beam covers the front wall, or follows the screen under the mouse
       const aimAt = hover && hover.userData.src ? hover : null;
       let want = broad.corners;
@@ -717,6 +831,7 @@ function startWell() {
       const kk = 1 - Math.exp(-dt / 0.1);
       beamNow.corners.forEach((c, i) => c.lerp(want[i], kk));
       aimProjector(proj, beamNow, dt);
+      stepDust(now / 1000);
       proj.beam.material.opacity = flick > 0 ? 0.3 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
       front.forEach((m) => {
         if (flying?.mesh === m) return;
@@ -731,7 +846,8 @@ function startWell() {
       stepTapes(now);
       stepBook(now);
       stepFlying(now);
-      renderer.render(scene, camera);
+      grade.uniforms.uTime.value = (now % 10000) / 1000;
+      composer.render();
     }
     requestAnimationFrame(frame);
   }
@@ -739,7 +855,8 @@ function startWell() {
   // coming back from the art hallway: land at the bottom, by the door
   if (location.hash === '#fall-end') {
     history.replaceState(null, '', location.pathname);
-    scrollTo(0, fall.offsetTop + fall.offsetHeight - innerHeight);
+    pTarget = 1; pShown = 1;
+    document.documentElement.classList.add('falling');
   }
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     readScroll();
@@ -797,22 +914,40 @@ function coverTex(b) {
 
 function buildProjector(base) {
   const group = new Object3D();
-  const metal = new MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.38, metalness: 0.7 });
-  const dark = new MeshStandardMaterial({ color: 0x15171b, roughness: 0.6, metalness: 0.4 });
-  const chrome = new MeshStandardMaterial({ color: 0xb9bec7, roughness: 0.22, metalness: 0.9 });
+  // a 16 mm projector: two-tone cast body, chrome trim, knurled lens barrel
+  const body = new MeshStandardMaterial({ color: 0x55665d, roughness: 0.42, metalness: 0.55, map: hammerTex() });
+  const cover = new MeshStandardMaterial({ color: 0x232a28, roughness: 0.35, metalness: 0.6 });
+  const dark = new MeshStandardMaterial({ color: 0x121416, roughness: 0.55, metalness: 0.45 });
+  const rubber = new MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.9, metalness: 0 });
+  const chrome = new MeshStandardMaterial({ color: 0xb8bcc2, roughness: 0.24, metalness: 1 });
+  const brass = new MeshStandardMaterial({ color: 0xb08a4a, roughness: 0.3, metalness: 0.9 });
   const add = (parent, geo, mat, x, y, z) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const along = (from, to, r, mat, parent = group) => {
+    const len = from.distanceTo(to);
+    const m = add(parent, new CylinderGeometry(r, r, len, 12), mat, (from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+    m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    return m;
+  };
 
-  // tripod
+  // tripod: telescoping legs with rubber feet, a centre column and a pan head
   const plateY = 0.62;
-  add(group, new CylinderGeometry(0.2, 0.2, 0.03, 24), dark, 0, plateY, 0);
-  add(group, new CylinderGeometry(0.03, 0.03, 0.3, 12), chrome, 0, plateY - 0.16, 0);
+  add(group, new CylinderGeometry(0.16, 0.18, 0.035, 32), dark, 0, plateY, 0);
+  add(group, new CylinderGeometry(0.19, 0.19, 0.012, 32), chrome, 0, plateY - 0.022, 0);
+  add(group, new CylinderGeometry(0.028, 0.028, 0.32, 16), chrome, 0, plateY - 0.18, 0);
+  add(group, new CylinderGeometry(0.05, 0.05, 0.06, 16), dark, 0, plateY - 0.3, 0);
+  const crank = add(group, new BoxGeometry(0.1, 0.012, 0.012), chrome, 0.06, plateY - 0.3, 0);
+  add(crank, new CylinderGeometry(0.012, 0.012, 0.03, 10), rubber, 0.05, 0.015, 0);
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.5;
-    const top = new Vector3(0, plateY - 0.28, 0);
-    const foot = new Vector3(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38);
-    const len = top.distanceTo(foot);
-    const leg = add(group, new CylinderGeometry(0.014, 0.014, len, 8), chrome, (top.x + foot.x) / 2, (top.y + foot.y) / 2, (top.z + foot.z) / 2);
-    leg.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), top.clone().sub(foot).normalize());
+    const top = new Vector3(Math.cos(a) * 0.04, plateY - 0.3, Math.sin(a) * 0.04);
+    const knee = new Vector3(Math.cos(a) * 0.22, 0.2, Math.sin(a) * 0.22);
+    const foot = new Vector3(Math.cos(a) * 0.4, 0.02, Math.sin(a) * 0.4);
+    along(top, knee, 0.016, dark);
+    along(knee, foot, 0.011, chrome);
+    add(group, new CylinderGeometry(0.02, 0.02, 0.03, 12), chrome, knee.x, knee.y, knee.z);
+    add(group, new SphereGeometry(0.024, 12, 8), rubber, foot.x, 0.02, foot.z);
+    // brace from the column to each leg
+    along(new Vector3(0, plateY - 0.42, 0), top.clone().lerp(knee, 0.55), 0.006, chrome);
   }
 
   // body, tilted to aim the lens
@@ -820,44 +955,96 @@ function buildProjector(base) {
   head.position.y = plateY + 0.015;
   group.add(head);
   const bodyH = 0.34, bodyD = 0.62, bodyW = 0.44;
-  add(head, new BoxGeometry(bodyW, bodyH, bodyD), metal, 0, bodyH / 2, 0);
-  add(head, new BoxGeometry(bodyW + 0.02, 0.03, bodyD + 0.02), dark, 0, bodyH, 0);
-  // side vents
-  for (let i = 0; i < 6; i++) add(head, new BoxGeometry(0.005, 0.012, 0.3), dark, bodyW / 2 + 0.003, 0.1 + i * 0.03, -0.05);
-  // lens
-  const lens = add(head, new CylinderGeometry(0.075, 0.085, 0.24, 28), dark, 0, bodyH * 0.55, bodyD / 2 + 0.12);
-  lens.rotation.x = Math.PI / 2;
-  const ring = add(head, new CylinderGeometry(0.088, 0.088, 0.03, 28), chrome, 0, bodyH * 0.55, bodyD / 2 + 0.03);
-  ring.rotation.x = Math.PI / 2;
-  const glass = add(head, new CircleGeometry(0.066, 28), new MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false }), 0, bodyH * 0.55, bodyD / 2 + 0.241);
-  // reels on arms
+  const shell = add(head, new RoundedBoxGeometry(bodyW, bodyH * 0.72, bodyD, 4, 0.035), body, 0, bodyH * 0.36, 0);
+  add(head, new RoundedBoxGeometry(bodyW - 0.03, bodyH * 0.32, bodyD - 0.05, 4, 0.04), cover, 0, bodyH * 0.84, -0.01);
+  // chrome belt line and corner trims
+  add(head, new BoxGeometry(bodyW + 0.006, 0.012, bodyD + 0.006), chrome, 0, bodyH * 0.72, 0);
+  for (const sx of [-1, 1]) add(head, new BoxGeometry(0.008, bodyH * 0.6, 0.012), chrome, sx * (bodyW / 2 + 0.002), bodyH * 0.37, bodyD / 2 - 0.03);
+  // carry handle
+  const handle = add(head, new TorusGeometry(0.09, 0.012, 10, 24, Math.PI), dark, 0, bodyH + 0.0, -0.06);
+  handle.rotation.y = Math.PI / 2;
+  for (const z of [-0.15, 0.03]) add(head, new CylinderGeometry(0.018, 0.022, 0.02, 12), chrome, 0, bodyH, z);
+  // side vent grille: slats in a recessed frame, on both sides
+  for (const sx of [-1, 1]) {
+    add(head, new BoxGeometry(0.01, 0.13, 0.26), dark, sx * (bodyW / 2 + 0.002), bodyH * 0.38, -0.08);
+    for (let i = 0; i < 8; i++) add(head, new BoxGeometry(0.014, 0.006, 0.24), chrome, sx * (bodyW / 2 + 0.004), bodyH * 0.38 - 0.052 + i * 0.015, -0.08);
+  }
+  // knobs and a toggle on the left side (the side the visitor sees)
+  for (const [z, r] of [[0.13, 0.03], [0.2, 0.022]]) {
+    const k = add(head, new CylinderGeometry(r, r, 0.03, 24), dark, -bodyW / 2 - 0.016, bodyH * 0.42, z);
+    k.rotation.z = Math.PI / 2;
+    const kr = add(head, new CylinderGeometry(r * 0.55, r * 0.55, 0.034, 16), chrome, -bodyW / 2 - 0.018, bodyH * 0.42, z);
+    kr.rotation.z = Math.PI / 2;
+  }
+  const tog = add(head, new CylinderGeometry(0.004, 0.006, 0.04, 8), chrome, -bodyW / 2 - 0.02, bodyH * 0.2, 0.17);
+  tog.rotation.z = Math.PI / 2 + 0.4;
+  // maker's plate
+  const plate = add(head, new PlaneGeometry(0.16, 0.045), new MeshStandardMaterial({ map: badgeTex(), roughness: 0.3, metalness: 0.8 }), -bodyW / 2 - 0.003, bodyH * 0.18, -0.08);
+  plate.rotation.y = -Math.PI / 2;
+
+  // lens: a turned barrel with a knurled focus ring and a hood
+  const lensH = bodyH * 0.55;
+  const prof = [[0.0, 0.0], [0.09, 0.0], [0.09, 0.02], [0.078, 0.03], [0.078, 0.1], [0.082, 0.1], [0.082, 0.16], [0.074, 0.165], [0.074, 0.23], [0.09, 0.25], [0.094, 0.28], [0.07, 0.28]]
+    .map(([r, y]) => new Vector2(r, y));
+  const barrel = add(head, new LatheGeometry(prof, 40), dark, 0, lensH, bodyD / 2 - 0.01);
+  barrel.rotation.x = Math.PI / 2;
+  const knurl = add(head, new CylinderGeometry(0.085, 0.085, 0.055, 64, 1, true), new MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.5, metalness: 0.7, map: knurlTex() }), 0, lensH, bodyD / 2 + 0.12);
+  knurl.rotation.x = Math.PI / 2;
+  for (const z of [0.02, 0.2]) { const c = add(head, new TorusGeometry(0.08, 0.004, 8, 40), chrome, 0, lensH, bodyD / 2 + z); }
+  add(head, new CircleGeometry(0.068, 32), new MeshPhysicalMaterial({ color: 0x0c1418, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }), 0, lensH, bodyD / 2 + 0.262);
+  const glass = add(head, new CircleGeometry(0.05, 32), new MeshBasicMaterial({ color: new Color(0xfff1d6).multiplyScalar(3), toneMapped: false }), 0, lensH, bodyD / 2 + 0.264);
+  // the bulb glow seen through the vents
+  const glow = add(head, new PlaneGeometry(0.24, 0.1), new MeshBasicMaterial({ color: new Color(0xffb35c).multiplyScalar(0.9), transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false }), bodyW / 2 + 0.006, bodyH * 0.38, -0.08);
+  glow.rotation.y = Math.PI / 2;
+
+  // reels on arms, with spoked plates and wound film; a film path runs to the gate
   const reels = [];
+  const filmMat = new MeshStandardMaterial({ color: 0x2a1d12, roughness: 0.35, metalness: 0.2 });
   for (const [z, r] of [[0.17, 0.2], [-0.2, 0.22]]) {
-    add(head, new BoxGeometry(0.02, 0.24, 0.03), chrome, -0.04, bodyH + 0.12, z);
+    along(new Vector3(-0.04, bodyH - 0.01, z), new Vector3(-0.06, bodyH + 0.24, z), 0.012, chrome, head);
+    add(head, new CylinderGeometry(0.02, 0.02, 0.03, 12), dark, -0.04, bodyH + 0.005, z);
     const reel = new Object3D();
     reel.position.set(-0.07, bodyH + 0.24 + r - 0.12, z);
     head.add(reel);
-    const disc = add(reel, new CylinderGeometry(r, r, 0.012, 40), dark, 0.018, 0, 0); disc.rotation.z = Math.PI / 2;
-    const disc2 = add(reel, new CylinderGeometry(r, r, 0.012, 40), dark, -0.018, 0, 0); disc2.rotation.z = Math.PI / 2;
-    const film = add(reel, new CylinderGeometry(r * 0.72, r * 0.72, 0.024, 40), new MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 }), 0, 0, 0); film.rotation.z = Math.PI / 2;
-    const hub = add(reel, new CylinderGeometry(0.035, 0.035, 0.07, 16), chrome, 0, 0, 0); hub.rotation.z = Math.PI / 2;
-    for (let k = 0; k < 3; k++) {
-      const sp = add(reel, new BoxGeometry(0.05, r * 1.8, 0.03), chrome, 0, 0, 0);
-      sp.rotation.x = (k / 3) * Math.PI;
-    }
+    const plateGeo = reelPlate(r);
+    for (const x of [0.02, -0.02]) { const d = add(reel, plateGeo, chrome, x, 0, 0); d.rotation.y = Math.PI / 2; }
+    const film = add(reel, new CylinderGeometry(r * 0.74, r * 0.74, 0.03, 48), filmMat, 0, 0, 0); film.rotation.z = Math.PI / 2;
+    const hub = add(reel, new CylinderGeometry(0.03, 0.03, 0.06, 16), dark, 0, 0, 0); hub.rotation.z = Math.PI / 2;
     reels.push(reel);
   }
+  // film from each reel down to sprocket rollers at the gate
+  const rollers = [[-0.07, bodyH + 0.02, 0.08], [-0.07, bodyH + 0.02, -0.1]];
+  rollers.forEach(([x, y, z]) => { const c = add(head, new CylinderGeometry(0.022, 0.022, 0.04, 16), chrome, x, y, z); c.rotation.z = Math.PI / 2; });
+  [[0.17, 0.2, 0], [-0.2, 0.22, 1]].forEach(([z, r, k]) => {
+    const cy = bodyH + 0.24 + r - 0.12;
+    const pts = [new Vector3(-0.07, cy - r * 0.74, z + (k ? 0.04 : -0.04)), new Vector3(-0.07, (cy + rollers[k][1]) / 2, (z + rollers[k][2]) / 2), new Vector3(...rollers[k]).add(new Vector3(0, 0.022, 0))];
+    const tube = add(head, new TubeGeometry(new CatmullRomCurve3(pts), 16, 0.004, 4), filmMat, 0, 0, 0);
+    tube.scale.x = 2.5;
+  });
+
+  // power cord to the floor
+  const cord = new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(0.12, plateY + 0.08, -0.32), new Vector3(0.18, plateY - 0.05, -0.42), new Vector3(0.22, 0.04, -0.55),
+    new Vector3(0.5, 0.012, -0.8), new Vector3(1.1, 0.012, -0.9),
+  ]), 48, 0.009, 6);
+  add(group, cord, rubber, 0, 0, 0);
+
   // back panel LEDs, facing the visitor
   const backZ = -bodyD / 2 - 0.004;
-  add(head, new BoxGeometry(0.3, 0.16, 0.01), new MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.4 }), 0, 0.17, backZ + 0.002);
-  const leds = [0xff3b30, 0xf2a33a, 0x34d058].map((c, i) => add(head, new SphereGeometry(0.014, 12, 8), new MeshBasicMaterial({ color: c, toneMapped: false }), -0.09 + i * 0.05, 0.215, backZ - 0.006));
+  add(head, new RoundedBoxGeometry(0.32, 0.18, 0.016, 2, 0.006), chrome, 0, 0.17, backZ + 0.004);
+  add(head, new BoxGeometry(0.3, 0.16, 0.01), new MeshStandardMaterial({ color: 0x07080a, roughness: 0.25, metalness: 0.3 }), 0, 0.17, backZ - 0.002);
+  const leds = [0xff3b30, 0xf2a33a, 0x34d058].map((c, i) => {
+    add(head, new TorusGeometry(0.017, 0.004, 8, 20), chrome, -0.09 + i * 0.05, 0.215, backZ - 0.008);
+    return add(head, new SphereGeometry(0.013, 16, 10), new MeshBasicMaterial({ color: c, toneMapped: false }), -0.09 + i * 0.05, 0.215, backZ - 0.008);
+  });
   const levels = [];
   for (let i = 0; i < 7; i++) {
     const on = i < 4 ? 0x34d058 : i < 6 ? 0xf2a33a : 0xff3b30;
-    const m = add(head, new BoxGeometry(0.026, 0.016, 0.006), new MeshBasicMaterial({ color: on, toneMapped: false }), -0.105 + i * 0.035, 0.135, backZ - 0.004);
+    const m = add(head, new BoxGeometry(0.026, 0.014, 0.006), new MeshBasicMaterial({ color: on, toneMapped: false }), -0.105 + i * 0.035, 0.13, backZ - 0.008);
     m.userData.on = on;
     levels.push(m);
   }
+  group.traverse((o) => { if (o.isMesh && o !== glass && o !== glow) { o.castShadow = true; o.receiveShadow = true; } });
 
   group.position.copy(base);
   group.scale.setScalar(1.15);
@@ -934,6 +1121,100 @@ function shelfLabel(text, y, z) {
   // fonts may still be loading; redraw once they are ready
   document.fonts?.ready.then(() => { g.fillStyle = lg; g.fillRect(0, 0, 512, 96); g.strokeRect(8, 8, 496, 80); g.fillStyle = '#2a1c08'; g.fillText(text.toUpperCase(), 256, 52); t.needsUpdate = true; });
   return m;
+}
+
+// cast concrete, swirled and speckled, tiling
+function concreteTex() {
+  const rnd = mulberry(11);
+  const t = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#7d7d7d'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 20 + rnd() * 70, v = 100 + Math.floor(rnd() * 70);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${v},${v},${v},0.18)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 5000; i++) { const v = Math.floor(rnd() * 255); g.fillStyle = `rgba(${v},${v},${v},0.12)`; g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+    // expansion joints
+    g.strokeStyle = 'rgba(20,20,20,.5)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+  });
+  t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(4, 4); t.anisotropy = 8;
+  return t;
+}
+// long wood grain for the shelf boards
+function woodGrainTex() {
+  const rnd = mulberry(23);
+  const t = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#8a6440'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 1) {
+      const v = Math.sin(y * 0.09 + Math.sin(y * 0.013) * 6) * 0.5 + 0.5;
+      g.fillStyle = `rgba(50,28,12,${0.08 + v * 0.22})`; g.fillRect(0, y, w, 1);
+    }
+    for (let i = 0; i < 90; i++) {
+      const y = rnd() * h, len = 60 + rnd() * 300, x = rnd() * w;
+      g.strokeStyle = `rgba(40,20,8,${0.1 + rnd() * 0.25})`; g.lineWidth = 0.6 + rnd() * 1.4;
+      g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + len * 0.3, y + rnd() * 6 - 3, x + len * 0.7, y + rnd() * 6 - 3, x + len, y); g.stroke();
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+
+// ---------- small canvas textures for the projector ----------
+function canvasTex(w, h, paint, srgb = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const t = new CanvasTexture(c);
+  if (srgb) t.colorSpace = SRGBColorSpace;
+  return t;
+}
+// hammer-tone paint: soft mottling over the base colour
+function hammerTex() {
+  const rnd = mulberry(5);
+  const t = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 2 + rnd() * 7;
+      const v = 200 + Math.floor(rnd() * 55);
+      g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(2, 2);
+  return t;
+}
+function knurlTex() {
+  const t = canvasTex(256, 32, (g, w, h) => {
+    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 4) { g.fillStyle = '#3a3a3a'; g.fillRect(x, 0, 2, h); }
+    g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3);
+  });
+  t.wrapS = RepeatWrapping; t.repeat.set(4, 1);
+  return t;
+}
+function badgeTex() {
+  return canvasTex(256, 72, (g, w, h) => {
+    const l = g.createLinearGradient(0, 0, 0, h); l.addColorStop(0, '#e9cf8f'); l.addColorStop(1, '#a8823f');
+    g.fillStyle = l; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#5a4318'; g.lineWidth = 3; g.strokeRect(5, 5, w - 10, h - 10);
+    g.fillStyle = '#2a1c08'; g.font = '700 34px "Big Shoulders", "Arial Narrow", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LUMEN 16', w / 2, h / 2 + 2);
+  });
+}
+// a reel plate with five windows cut out of it
+function reelPlate(r) {
+  const sh = new Shape(); sh.absarc(0, 0, r, 0, Math.PI * 2, false);
+  for (let i = 0; i < 5; i++) {
+    const a0 = (i / 5) * Math.PI * 2 + 0.18, a1 = a0 + (Math.PI * 2) / 5 - 0.36;
+    const hole = new Path();
+    hole.absarc(0, 0, r * 0.86, a0, a1, false);
+    hole.absarc(0, 0, r * 0.3, a1, a0, true);
+    sh.holes.push(hole);
+  }
+  const g = new ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 40 });
+  g.translate(0, 0, -0.003);
+  return g;
 }
 
 function buildTape(color, [big, small]) {

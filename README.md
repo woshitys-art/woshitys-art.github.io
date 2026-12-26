@@ -29,7 +29,7 @@ Each certificate or event is a book in `books` in `src/data.js`.
 After editing `src/`, rebuild with esbuild and three.js installed:
 
 ```
-npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js
+npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js --alias:three-addons=./node_modules/three/examples/jsm
 npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js
 ```
 
