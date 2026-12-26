@@ -9,7 +9,7 @@ import {
   SphereGeometry, TorusGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3,
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
-  AdditiveBlending, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
+  AdditiveBlending, BufferGeometry, Float32BufferAttribute, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
 import { projects, books } from './data.js';
 import { openBook } from './book.js';
@@ -267,7 +267,14 @@ function startWell() {
   const proj = buildProjector(PJ);
   scene.add(proj.group, proj.beam);
   const broad = { target: new Vector3(Math.cos(FRONT_A) * (R - 0.1), FLOOR + 2.4, Math.sin(FRONT_A) * (R - 0.1)), w: 3.4, h: 1.55 };
-  const beamNow = { target: broad.target.clone(), w: broad.w, h: broad.h };
+  {
+    const t = new Vector3(-Math.sin(FRONT_A), 0, Math.cos(FRONT_A));
+    broad.corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) =>
+      broad.target.clone().addScaledVector(t, u * broad.w).add(new Vector3(0, v * broad.h, 0)));
+  }
+  const beamNow = { corners: broad.corners.map((c) => c.clone()) };
+  const hoverCorners = [0, 1, 2, 3].map(() => new Vector3());
+  const HC = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
   let flick = 0;
 
   // ---------- the bookshelf: certificates and events ----------
@@ -696,13 +703,15 @@ function startWell() {
       proj.levels.forEach((m, i) => m.material.color.setHex(i < lvl ? m.userData.on : 0x15181c));
       // the beam covers the front wall, or follows the screen under the mouse
       const aimAt = hover && hover.userData.src ? hover : null;
-      const want = aimAt
-        ? { target: aimAt.position, w: SW * 0.56, h: SH * 0.58 }
-        : broad;
-      const kk = 1 - Math.exp(-dt / 0.14);
-      beamNow.target.lerp(want.target, kk);
-      beamNow.w += (want.w - beamNow.w) * kk;
-      beamNow.h += (want.h - beamNow.h) * kk;
+      let want = broad.corners;
+      if (aimAt) {
+        // the screen's real corners, including its hover growth, plus a hair of spill
+        aimAt.updateMatrixWorld();
+        HC.forEach(([u, v], i) => aimAt.localToWorld(hoverCorners[i].set(u * SW * 0.53, v * SH * 0.54, 0.01)));
+        want = hoverCorners;
+      }
+      const kk = 1 - Math.exp(-dt / 0.1);
+      beamNow.corners.forEach((c, i) => c.lerp(want[i], kk));
       aimProjector(proj, beamNow, dt);
       proj.beam.material.opacity = flick > 0 ? 0.3 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
       front.forEach((m) => {
@@ -850,24 +859,36 @@ function buildProjector(base) {
   group.scale.setScalar(1.15);
 
   // beam: a soft rectangular cone of unit size, stretched each frame towards its target
-  const geo = new CylinderGeometry(0.05, 1, 1, 4, 1, true);
-  geo.rotateY(Math.PI / 4);
-  geo.scale(Math.SQRT2, 1, Math.SQRT2);
-  geo.translate(0, -0.5, 0);
+  // four quads from a small rectangle at the lens to the four corners of the lit area;
+  // the vertices are rewritten every frame so the light lands exactly on its target
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(16 * 3), 3));
+  const uvs = [], idx = [];
+  for (let f = 0; f < 4; f++) {
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    const o = f * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
   const g = c.getContext('2d');
   const lg = g.createLinearGradient(0, 0, 0, 256);
-  lg.addColorStop(0, 'rgba(255,240,210,0.30)'); lg.addColorStop(0.5, 'rgba(255,240,210,0.09)'); lg.addColorStop(1, 'rgba(255,240,210,0.04)');
+  lg.addColorStop(0, 'rgba(255,240,210,0.30)'); lg.addColorStop(0.5, 'rgba(255,240,210,0.09)'); lg.addColorStop(1, 'rgba(255,240,210,0.05)');
   g.fillStyle = lg; g.fillRect(0, 0, 4, 256);
   const bt = new CanvasTexture(c); bt.colorSpace = SRGBColorSpace;
+  bt.flipY = false;
   const beam = new Mesh(geo, new MeshBasicMaterial({ map: bt, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
   const lensY = (plateY + 0.015 + bodyH * 0.55) * 1.15;
   return { group, head, glass, beam, reels, leds, levels, lensY };
 }
 
-const _from = new Vector3(), _dir = new Vector3(), _down = new Vector3(0, -1, 0);
+const _from = new Vector3(), _ctr = new Vector3(), _a = new Vector3(), _b = new Vector3();
+// aim.corners: four world points (going round the rectangle) that the light should fill
 function aimProjector(proj, aim, dt) {
   const { group, head, glass, beam, lensY } = proj;
+  aim.target = _ctr.set(0, 0, 0);
+  aim.corners.forEach((c) => _ctr.add(c));
+  _ctr.multiplyScalar(0.25);
   const dx = aim.target.x - group.position.x, dz = aim.target.z - group.position.z;
   const yaw = Math.atan2(dx, dz);
   const pitch = -Math.atan2(aim.target.y - (group.position.y + lensY), Math.hypot(dx, dz));
@@ -877,12 +898,19 @@ function aimProjector(proj, aim, dt) {
   head.rotation.x += (pitch - head.rotation.x) * k;
   group.updateMatrixWorld(true);
   glass.getWorldPosition(_from);
-  _dir.copy(aim.target).sub(_from);
-  const L = _dir.length();
-  _dir.normalize();
-  beam.position.copy(_from);
-  beam.quaternion.setFromUnitVectors(_down, _dir);
-  beam.scale.set(aim.w, L, aim.h);
+  const pos = beam.geometry.attributes.position;
+  for (let f = 0; f < 4; f++) {
+    const c0 = aim.corners[f], c1 = aim.corners[(f + 1) % 4];
+    // the lens end is a small copy of the far rectangle, so the cone has a mouth
+    _a.copy(c0).sub(_ctr).multiplyScalar(0.025).add(_from);
+    _b.copy(c1).sub(_ctr).multiplyScalar(0.025).add(_from);
+    pos.setXYZ(f * 4, _a.x, _a.y, _a.z);
+    pos.setXYZ(f * 4 + 1, _b.x, _b.y, _b.z);
+    pos.setXYZ(f * 4 + 2, c1.x, c1.y, c1.z);
+    pos.setXYZ(f * 4 + 3, c0.x, c0.y, c0.z);
+  }
+  pos.needsUpdate = true;
+  beam.geometry.computeBoundingSphere();
 }
 
 function buildTape(color, [big, small]) {
