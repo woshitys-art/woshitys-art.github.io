@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css?v=5e023648">
+<link rel="stylesheet" href="css/site.css?v=3693a117">
 <script>
   // Decide before paint whether the 3D well runs. Without WebGL or with reduced
   // motion the page is the plain version from the first frame.
@@ -22,7 +22,7 @@
     var root = document.documentElement, first = true;
     root.classList.add('is3d');
     window.plainPage = function () {
-      var open = /^#(about|work|experience|contact)$/.test(location.hash), was = root.classList.contains('plain-open');
+      var open = /^#(about|work|experience|certificates|contact)$/.test(location.hash), was = root.classList.contains('plain-open');
       root.classList.toggle('plain-open', open);
       if (open) { var el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'instant' }); }
       else if (was) window.scrollTo(0, 0);
@@ -154,6 +154,21 @@
           <article><h3>SPOT Ambassador, 2025 to now</h3><p>Represent SP at major events and advise prospective students and parents on scholarships and programmes.</p></article>
           <article><h3>Volunteer mentor, kidsREAD</h3><p>Lakeside Family Services, Jan to Jun 2026. Led reading sessions for children aged 4 to 8.</p></article>
         </div>
+      </div>
+    </section>
+
+    <section class="block certs" id="certificates" aria-labelledby="certs-h">
+      <div class="wrap">
+        <h2 id="certs-h" class="display">Certificates</h2>
+        <p class="lede">The proof behind the experience. Tap one to see it full size.</p>
+        <ul class="cert-grid">
+          <li><a class="cert-media" href="img/books/mos/cert.webp" target="_blank" rel="noopener"><img src="img/books/mos/cert.webp" alt="Microsoft Office Specialist, Excel Expert" loading="lazy" width="1280" height="989"></a><h3>MOS Expert: Excel</h3><p>Microsoft Office Specialist, Excel Expert · 2026</p></li>
+          <li><a class="cert-media" href="img/books/policy/cert.webp" target="_blank" rel="noopener"><img src="img/books/policy/cert.webp" alt="Certificate of Achievement, First Runner-Up" loading="lazy" width="909" height="1280"></a><h3>Youth Policy Competition, 2nd place</h3><p>Certificate of Achievement, First Runner-Up · 2026</p></li>
+          <li><a class="cert-media" href="img/books/lex/cert.webp" target="_blank" rel="noopener"><img src="img/books/lex/cert.webp" alt="Certificate of Completion, Learning Express 2026" loading="lazy" width="906" height="1280"></a><h3>LeX Vietnam field research</h3><p>Certificate of Completion, Learning Express 2026 · 2026</p></li>
+          <li><a class="cert-media" href="img/books/vietnamese/cert.webp" target="_blank" rel="noopener"><img src="img/books/vietnamese/cert.webp" alt="Certificate of Completion, Temasek Polytechnic" loading="lazy" width="1280" height="905"></a><h3>Vietnamese Breakthrough Module</h3><p>Certificate of Completion, Temasek Polytechnic · 2026</p></li>
+          <li><a class="cert-media" href="img/books/asean/cert.webp" target="_blank" rel="noopener"><img src="img/books/asean/cert.webp" alt="Certificate of Participation, Delegate" loading="lazy" width="903" height="1280"></a><h3>Youth Model ASEAN, Lao PDR</h3><p>Certificate of Participation, Delegate · 2026</p></li>
+          <li><a class="cert-media" href="img/books/taekwondo/cert.webp" target="_blank" rel="noopener"><img src="img/books/taekwondo/cert.webp" alt="1st Dan certificate, Singapore Taekwondo Federation" loading="lazy" width="1280" height="900"></a><h3>Taekwondo black belt, 1st Dan</h3><p>1st Dan certificate, Singapore Taekwondo Federation · 2024</p></li>
+        </ul>
       </div>
     </section>
 

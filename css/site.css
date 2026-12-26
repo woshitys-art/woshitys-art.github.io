@@ -160,6 +160,19 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .foot { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 28px var(--pad); border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 .foot p { margin: 0; }
 
+.certs { background: linear-gradient(180deg, #0f141b, var(--bg)); }
+.cert-grid { list-style: none; padding: 0; margin: 56px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 44px 32px; }
+.cert-media { display: block; border-radius: 8px; overflow: hidden; background: #080a0e; border: 1px solid var(--line); }
+.cert-media img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; padding: 14px; }
+.cert-grid h3 { margin-top: 18px; font-family: var(--display); font-weight: 700; text-transform: uppercase; font-size: 26px; line-height: 1; }
+.cert-grid p { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .cert-grid li { animation: cert-in linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+    @keyframes cert-in { from { opacity: 0; transform: translateY(28px); } }
+  }
+}
+
 /* slide viewer */
 .viewer { width: min(1180px, 100vw - 32px); max-height: calc(100svh - 32px); padding: 22px 24px 20px; border: 1px solid var(--line); border-radius: 14px; background: #0f141b; color: var(--ink); }
 .viewer::backdrop { background: rgba(5, 7, 10, .78); }
