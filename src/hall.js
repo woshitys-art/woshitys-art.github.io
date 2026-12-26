@@ -12,6 +12,7 @@ import {
 import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
+import { findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
@@ -70,6 +71,11 @@ function startHall() {
   // hang plan: wall, angle
   const plan = hangs.map((art, i) => ({ art, wall: i % 2 ? 'inner' : 'outer', th: along((i % 2 ? BEFORE : BEFORE - 0.11) + (i >> 1) * PAIR) }));
 
+  const sizeOf = (a) => {
+    const aspect = a ? a.w / a.h : 0.78, h = a ? Math.min(ART_H, 2.3 / aspect) : 1.5;
+    return { w: h * aspect, h };
+  };
+
   const canvas = document.getElementById('hall-canvas');
   const small = Math.min(innerWidth, innerHeight) < 600;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,9 +118,15 @@ function startHall() {
   const railMat = new MeshStandardMaterial({ color: 0xb98a45, roughness: 0.34, metalness: 0.95, side: DoubleSide });
   const plate = new MeshBasicMaterial({ color: 0x24170c });   // unlit: it sits right under the lamp and would burn out
   const goldLine = new MeshBasicMaterial({ color: new Color(0.62, 0.33, 0.11), side: DoubleSide });
+  // moonlit windows, in the free wall between neighbouring paintings on the right
+  const seeds = mulberry(77);
+  const bays = findBays(plan.filter((p) => p.wall === 'outer').map((p) => ({ th: p.th, w: sizeOf(artworks[p.art]).w })), RO);
+  const moon = bays.length ? makeMoonlight({ scene, bays, radius: RO, inner: RI, small, plaster: plasterMat(0.5, 1, DoubleSide), trim, seeds: mulberry(41), start: WALL_B }) : null;
   for (const [r, into, side] of [[RO, -1, BackSide], [RI, 1, FrontSide]]) {
     const len = r * span;
-    ring(r, H - DADO, (H + DADO) / 2, plasterMat(Math.round(len / 3.2), 1.2, side)).receiveShadow = true;
+    const skin = plasterMat(Math.round(len / 3.2), 1.2, side);
+    if (r === RO) moon?.cutWall(skin);
+    ring(r, H - DADO, (H + DADO) / 2, skin).receiveShadow = true;
     ring(r + into * 0.02, DADO, DADO / 2, panelMat(Math.round(len / 1.15), side)).receiveShadow = true;
     moulding(r, into, [[0, 0.2], [0.05, 0.18], [0.06, 0.14], [0.075, 0.12], [0.075, 0]], trim);                                   // skirting
     moulding(r, into, [[0, DADO + 0.05], [0.05, DADO + 0.035], [0.07, DADO], [0.045, DADO - 0.03], [0.02, DADO - 0.06]], trim);   // chair rail
@@ -201,6 +213,7 @@ function startHall() {
         float fres = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-eye, up)), 5.0);
         outgoingLight += mirrored * (1.0 - skim) * (fres * 1.3 * (1.0 - 0.7 * roughnessFactor));
         #include <opaque_fragment>`);
+    moon?.lightFloor(sh);
   };
   const floor = new Mesh(new RingGeometry(RI, RO, SEG, 1, WALL_B, span), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -259,12 +272,9 @@ function startHall() {
   const LAMPS = 4;
   const blank = canvasTex(4, 4, (g, w, h) => { g.fillStyle = '#1a2136'; g.fillRect(0, 0, w, h); });
   const pickables = [], loads = [], stops = [], dusts = [], hung = [];
-  const seeds = mulberry(77);
   plan.forEach((p, idx) => {
     const a = p.art >= 0 ? artworks[p.art] : null;
-    const aspect = a ? a.w / a.h : 0.78;
-    const h = a ? Math.min(ART_H, 2.3 / aspect) : 1.5;
-    const w = h * aspect;
+    const { w, h } = sizeOf(a);
     const g = new Group();
     const r = p.wall === 'outer' ? RO - 0.02 : RI + 0.02;
     g.position.set(Math.cos(p.th) * r, 0, Math.sin(p.th) * r);
@@ -307,6 +317,8 @@ function startHall() {
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
   });
 
+  if (moon) dusts.push(...moon.motes);
+
   // Lamps cost the same however many paintings there are: a few real lights serve the nearest works.
   // One moves on only while it is dark, so walking up to a painting looks like its lamp waking up.
   const lamps = Array.from({ length: Math.min(LAMPS, hung.length) }, () => {
@@ -337,6 +349,7 @@ function startHall() {
       o.g.visible = ahead < SEEN && ahead > -0.6 * k1;
       o.motes.visible = motesOn && o.g.visible;
     });
+    moon?.serve(at, k1);
     const near = hung.map((o) => ({ o, d: Math.abs(at - 0.3 * k1 - o.p.th) })).sort((x, y) => x.d - y.d);
     const edge = near[lamps.length]?.d ?? Infinity, mine = near.slice(0, lamps.length);
     const free = lamps.filter((l) => !mine.some((n) => n.o === l.at));
@@ -372,6 +385,7 @@ function startHall() {
         }
         g.fillStyle = '#ffd9a0'; g.fillRect(x - 0.4 * mx, Y(ly + 0.06), 0.8 * mx, 3);
       });
+      if (wall === 'outer') moon?.paint(g, X, Y, mx);
       // the cove light, fainter in a long hall, where this picture is read more sharply
       g.globalAlpha = 1 / (LONG * LONG); g.fillStyle = '#ffcf8a'; g.fillRect(0, Y(H - 0.02), W, 4); g.globalAlpha = 1;
       // the lit door at the far end
@@ -544,7 +558,7 @@ function startHall() {
 
   const finish = makeFinish(renderer, scene, camera, {
     small, vignette: 0.55,
-    onLevel(q) { motesOn = q < 2; },
+    onLevel(q) { motesOn = q < 2; moon?.motes.forEach((m) => { m.motes.visible = motesOn; }); },
     onResize(w, h, px) {
       camera.aspect = w / h;
       camera.fov = w < h ? 84 : 66;

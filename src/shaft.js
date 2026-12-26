@@ -16,7 +16,7 @@ const PLACE = `
   uniform vec3 uA, uU, uV, uC; uniform float uMouth;
   vec3 place(vec2 uv, float z) { float h = uMouth + z * (1.0 - uMouth); return uA + z * uC + uv.x * h * uU + uv.y * h * uV; }`;
 
-export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 0.03, soft = [0.6, 0.2], haze = 0.7, streaks = 0.5, steps = 8, radius, floorY }) {
+export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 0.03, soft = [0.6, 0.2], haze = 0.7, streaks = 0.5, steps = 8, radius, floorY, inner = 0 }) {
   const u = {
     uA: { value: new Vector3() }, uU: { value: new Vector3() }, uV: { value: new Vector3() }, uC: { value: new Vector3() },
     uInv: { value: new Matrix3() }, uMouth: { value: mouth }, uTime: { value: 0 }, uPower: { value: power },
@@ -30,7 +30,10 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
   geo.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5]);
   const mat = new ShaderMaterial({
     ...ADD_LIGHT,
-    defines: { STEPS: steps },
+    // in the ring-shaped hallway the walls and floor end the light by sums, not by the depth test:
+    // the box reaches through them, and a hidden face would cut the beam off with a hard edge
+    defines: inner ? { STEPS: steps, INNER: inner.toFixed(3) } : { STEPS: steps },
+    depthTest: !inner,
     uniforms: u,
     vertexShader: `${PLACE}
       varying vec3 vW;
@@ -57,6 +60,10 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
         // the round wall ends the light too
         float a = dot(rd.xz, rd.xz), b = dot(ro.xz, rd.xz), c = dot(ro.xz, ro.xz) - uR * uR;
         s.y = min(s.y, (-b + sqrt(max(0.0, b * b - a * c))) / max(a, 1e-5));
+        #ifdef INNER
+          float ci = dot(ro.xz, ro.xz) - INNER * INNER, di = b * b - a * ci;
+          if (di > 0.0 && b < 0.0) s.y = min(s.y, (-b - sqrt(di)) / max(a, 1e-5));
+        #endif
         if (s.y <= s.x) discard;
         float ds = (s.y - s.x) / float(STEPS);
         float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(mod(uTime * 60.0, 64.0)), vec2(0.06711056, 0.00583715))));
@@ -90,7 +97,8 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
     u.uC.value.copy(c[0]).add(c[1]).add(c[2]).add(c[3]).multiplyScalar(0.25).sub(from);
     const U = u.uU.value, V = u.uV.value, C = u.uC.value;
     m.set(U.x, V.x, C.x, U.y, V.y, C.y, U.z, V.z, C.z);
-    mat.side = m.determinant() > 0 ? FrontSide : BackSide;
+    // where visitors walk into the light, draw the faces turned away from them, or it would vanish
+    mat.side = (m.determinant() > 0) !== !!inner ? FrontSide : BackSide;
     u.uInv.value.copy(m).invert();
   }
   return { mesh, uniforms: u, material: mat, set };
