@@ -46,6 +46,8 @@ for (const p of projects) {
 const nav = document.querySelector('.nav');
 const fall = document.getElementById('fall');
 function navState() {
+  const root = document.documentElement.classList;
+  if (root.contains('is3d')) { nav.classList.add('solid'); return; }
   const end = fall.offsetTop + fall.offsetHeight - innerHeight;
   nav.classList.toggle('solid', document.documentElement.classList.contains('no3d') ? scrollY > 40 : scrollY > end - 10);
 }
@@ -211,6 +213,21 @@ function startWell() {
   door.add(doorway);
   const jambMat = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.5 });
   doorCase(door, doorW, doorH, jambMat);
+  // a brass sign over the door, the same make as the plaques on the shelf
+  const sign = new Object3D();
+  {
+    const { map, surf } = plaque('Art gallery');
+    const face = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalness: 0.7, emissive: 0xffd9a0, emissiveMap: map, emissiveIntensity: 0.75 });
+    const brass = new MeshStandardMaterial({ color: 0x8a7040, roughness: 0.45, metalness: 0.9 });
+    const board = new Mesh(new BoxGeometry(1.36, 0.255, 0.035), [brass, brass, brass, brass, face, brass]);
+    sign.add(board);
+    // a hooded lamp above it, on two short arms
+    const hood = new Mesh(new CylinderGeometry(0.035, 0.035, 0.8, 20, 1, false, Math.PI, Math.PI), jambMat); hood.rotation.z = Math.PI / 2; hood.position.set(0, 0.2, 0.14); sign.add(hood);
+    const bulb = new Mesh(new BoxGeometry(0.72, 0.012, 0.03), new MeshBasicMaterial({ color: new Color(1.1, 0.72, 0.38) })); bulb.position.set(0, 0.186, 0.14); sign.add(bulb);
+    for (const x of [-0.28, 0.28]) { const arm = new Mesh(new BoxGeometry(0.014, 0.014, 0.15), jambMat); arm.position.set(x, 0.2, 0.07); sign.add(arm); }
+    sign.position.set(0, doorH + 0.43, 0.09);
+    door.add(sign);
+  }
   const doorDir = new Vector3(Math.cos(DOOR_ANGLE), 0, Math.sin(DOOR_ANGLE));
   door.position.copy(doorDir).multiplyScalar(R - 0.02).setY(FLOOR);
   door.lookAt(0, FLOOR, 0);
@@ -602,6 +619,7 @@ function startWell() {
   scene.add(shelfSpot, shelfSpot.target);
   let bookFly = null;
   function pullBook(m) {
+    guide.off();
     if (bookFly) return;
     scene.attach(m);
     const from = { pos: m.position.clone(), quat: m.quaternion.clone() };
@@ -638,7 +656,7 @@ function startWell() {
       openBook(f.m.userData.book, { closed: () => { bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
     }
   }
-  document.querySelector('[data-shelf]').addEventListener('click', () => openBook(null));
+  document.querySelector('[data-shelf]').addEventListener('click', () => { guide.off(); openBook(null); });
 
   const REEL_COLORS = { epd: '#f2a33a', wfp: '#3fb6a8', delta: '#7d95ff' };
   const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
@@ -706,6 +724,7 @@ function startWell() {
 
   function loadTape(tape) {
     if (tapeFly || loaded === tape) return;
+    guide.off();
     proj.group.updateMatrixWorld(true);
     const out = spindleOut(new Vector3());
     const offSpindle = out.clone().multiplyScalar(0.55);
@@ -933,11 +952,12 @@ function startWell() {
     },
   });
   function resize() {
+    if (!stage.clientWidth) return;               // the plain version is showing
     finish.resize(stage.clientWidth, stage.clientHeight);
     readScroll();
   }
   addEventListener('resize', resize);
-  finish.start(stage.clientWidth, stage.clientHeight);
+  finish.start(stage.clientWidth || innerWidth, stage.clientHeight || innerHeight);
   readScroll();
 
   // ---------- overlays ----------
@@ -945,6 +965,64 @@ function startWell() {
   const landing = document.querySelector('.landing');
   const pill = document.querySelector('.pull-pill');
   let landed = false;
+  // ---------- first visit: what there is to do here ----------
+  // short labels on the real things, and a strip of film with a reel running along it from the
+  // shelf to the projector. It stays until the first thing is opened, then fades; "?" brings it back.
+  const guide = (() => {
+    const box = document.querySelector('.guide'), btn = document.querySelector('[data-guide]');
+    const [film, holesA, holesB, tip] = box.querySelectorAll('.guide-path > path'), reel = box.querySelector('.g-reel');
+    const notes = [...box.querySelectorAll('p')];
+    const touch = matchMedia('(hover: none)').matches;
+    if (touch) hint.textContent = 'Tap a film below to play it, or tap any lit screen.';
+    if (touch) notes.forEach((n) => { n.firstChild.textContent = n.firstChild.textContent.replace(/^(Click|Drag)/, 'Tap'); if (n.dataset.at === 'reel') n.lastChild.textContent = ' to play that project'; });
+    let on = false, seen = false, t0 = 0;
+    try { seen = !!sessionStorage.getItem('guide'); } catch { /* private mode: show it again */ }
+    const set = (v) => {
+      if (v === on) return;
+      on = v; if (v) t0 = performance.now();
+      box.classList.toggle('on', v); landing.classList.toggle('guided', v); btn.setAttribute('aria-pressed', String(v));
+    };
+    btn.addEventListener('click', () => set(!on));
+    // the lit screen nearest the middle of the lower row
+    const GUIDE_SCREEN = front.slice(0, 6).reduce((best, m, i) => (m.base.y < front[best].base.y - 0.1 || (Math.abs(m.base.y - front[best].base.y) < 0.1 && Math.abs(m.base.x + 0.4) < Math.abs(front[best].base.x + 0.4)) ? i : best), 0);
+    const at = new Vector3();
+    const place = (v) => { at.copy(v).project(camera); return [(at.x * 0.5 + 0.5) * stage.clientWidth, (0.5 - at.y * 0.5) * stage.clientHeight]; };
+    const book = new Vector3(), doorMid = door.localToWorld(new Vector3(0, doorH * 0.5, 0)), hub = new Vector3();
+    return {
+      off() { if (on) { seen = true; try { sessionStorage.setItem('guide', '1'); } catch { /* fine */ } } set(false); },
+      arrive() { if (!seen) set(true); },
+      leave() { set(false); },
+      step(now) {
+        if (!on) return;
+        const W = stage.clientWidth, wide = W > 820;
+        const a = place(tapes[0].userData.home), b = place(mount.getWorldPosition(hub));
+        const spots = {
+          reel: [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) - 26],
+          screen: (() => { const p = place(at.copy(front[GUIDE_SCREEN].base).setY(front[GUIDE_SCREEN].base.y - SH * 0.62)); return p; })(),
+          book: place(bookMeshes[5].getWorldPosition(book)),
+          door: place(doorMid),
+        };
+        notes.forEach((n) => {
+          const [x, y] = spots[n.dataset.at];
+          const show = x > 60 && x < W - 40 && (wide || n.dataset.at === 'screen');
+          n.hidden = !show;
+          if (show) { const half = n.offsetWidth / 2 + 12; n.style.transform = `translate(${MathUtils.clamp(x, half, W - half)}px, ${y}px) translate(-50%, 0)`; }
+        });
+        box.classList.toggle('narrow', !wide);
+        if (!wide) return;
+        // the strip leaves the shelf, dips across the floor and rises to the spindle
+        const p0 = [a[0] - 46, a[1] - 6], p3 = [b[0] + 74, b[1] + 20];
+        const d = `M${p0} C${p0[0] - 210},${p0[1] - 120} ${p3[0] + 250},${p3[1] + 70} ${p3}`;
+        [film, holesA, holesB].forEach((p) => p.setAttribute('d', d));
+        const len = film.getTotalLength(), end = film.getPointAtLength(len), pre = film.getPointAtLength(len - 12);
+        tip.setAttribute('transform', `translate(${end.x} ${end.y}) rotate(${MathUtils.radToDeg(Math.atan2(end.y - pre.y, end.x - pre.x))})`);
+        const k = reduce ? 0.5 : (((now - t0) / 3400) % 1), e = easeInOut(Math.min(1, k / 0.72));
+        const p = film.getPointAtLength(len * e);
+        reel.setAttribute('transform', `translate(${p.x} ${p.y}) rotate(${-e * 540})`);
+        reel.style.opacity = reduce ? 1 : Math.min(1, k * 9, (1 - k) * 7);
+      },
+    };
+  })();
   function overlays(p) {
     const h = 1 - MathUtils.smoothstep(p, 0.02, 0.12);
     hero.style.opacity = h;
@@ -954,6 +1032,7 @@ function startWell() {
     if (on !== landed) {
       landed = on;
       landing.classList.toggle('on', on);
+      if (on) guide.arrive(); else guide.leave();
       landing.setAttribute('aria-hidden', String(!on));
       landing.querySelectorAll('a,button').forEach((el) => (on ? el.removeAttribute('tabindex') : el.setAttribute('tabindex', '-1')));
     }
@@ -973,9 +1052,10 @@ function startWell() {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, ...tapes, ...bookMeshes], true);
-    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object.userData.src || o.object.userData.book || tapeOf(o.object)));
+    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, sign.children[0], ...tapes, ...bookMeshes], true);
+    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object === sign.children[0] || o.object.userData.src || o.object.userData.book || tapeOf(o.object)));
     if (!h) return null;
+    if (h.object === sign.children[0]) return doorway;
     return tapeOf(h.object) || h.object;
   }
   let drag = null;
@@ -1041,6 +1121,7 @@ function startWell() {
   // pull a screen off the wall, then open its slides
   const qA = new Quaternion(), qB = new Quaternion();
   function pullScreen(mesh) {
+    guide.off();
     const from = { pos: mesh.position.clone(), quat: mesh.quaternion.clone(), scale: mesh.scale.x };
     const dist = 1.5;
     const vh = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * dist;
@@ -1079,6 +1160,7 @@ function startWell() {
 
   // walk to the door and through it
   function goThroughDoor() {
+    guide.off();
     const start = { pos: cur.pos.clone(), dir: cur.dir.clone() };
     const target = door.position.clone().setY(LAND_Y);
     const look = target.clone().sub(start.pos).normalize();
@@ -1184,6 +1266,7 @@ function startWell() {
         if (m.userData.src) m.material.color.multiplyScalar(0.3 + 0.7 * run.lamp);
       });
       stepTapes(now);
+      guide.step(now);
       stepBook(now);
       stepFlying(now);
       finish.render(now);

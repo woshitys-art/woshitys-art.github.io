@@ -16,7 +16,22 @@
   (function () {
     var ok = false;
     try { var c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
-    if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no3d');
+    if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) { document.documentElement.classList.add('no3d'); return; }
+    // With the 3D room, the plain version is a page of its own: a link to any of its sections
+    // opens it, and Back or #top returns to the room. Scrolling never leads from one to the other.
+    var root = document.documentElement, first = true;
+    root.classList.add('is3d');
+    window.plainPage = function () {
+      var open = /^#(about|work|experience|contact)$/.test(location.hash), was = root.classList.contains('plain-open');
+      root.classList.toggle('plain-open', open);
+      if (open) { var el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView({ behavior: 'instant' }); }
+      else if (was) window.scrollTo(0, 0);
+      if (open !== was && !first) window.dispatchEvent(new Event('resize'));
+      first = false;
+    };
+    plainPage();
+    addEventListener('hashchange', plainPage);
+    addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
 <link rel="modulepreload" href="js/well.js">
@@ -49,7 +64,7 @@
           <a class="btn btn-solid" href="cv/Tang-Yan-Sheng-CV.pdf" download>Download CV</a>
           <a class="btn btn-line" href="#about">Plain version</a>
         </div>
-        <button class="start-fall" type="button" data-start>Enter the well <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+        <button class="start-fall" type="button" data-start>Go in and see my work <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
       </div>
 
       <div class="landing" aria-hidden="true">
@@ -66,9 +81,21 @@
         <button class="shelf-link" type="button" data-shelf>Bookshelf: experiences</button>
         <a class="door-link" href="art.html" data-door>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-          Through the door: my art
+          Art gallery
         </a>
-        <a class="down-link" href="#about">Keep scrolling for the plain version</a>
+        <button class="guide-btn" type="button" data-guide aria-pressed="false" aria-label="Show what I can do here">?</button>
+        <a class="down-link" href="#about">Plain version</a>
+      </div>
+
+      <div class="guide" aria-hidden="true">
+        <svg class="guide-path">
+          <path class="g-film"/><path class="g-holes"/><path class="g-holes"/><path class="g-tip" d="M-4-24 26 0-4 24Z"/>
+          <g class="g-reel"><circle r="30"/><circle r="12"/><path d="M0-12V-30M11.4-3.7 28.5-9.3M7 9.7 17.6 24.3M-7 9.7-17.6 24.3M-11.4-3.7-28.5-9.3"/></g>
+        </svg>
+        <p data-at="reel"><b>Drag a reel</b> onto the projector to play a project</p>
+        <p data-at="screen"><b>Click a screen</b> to read it</p>
+        <p data-at="book"><b>Click a book</b> to open it</p>
+        <p data-at="door"><b>Click the door</b> to see my art</p>
       </div>
 
       <div class="pull-pill" aria-hidden="true">Open project</div>
@@ -76,6 +103,7 @@
   </section>
 
   <div class="plain">
+    <a class="room-link" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to the 3D room</a>
     <section class="block about" id="about" aria-labelledby="about-h">
       <div class="wrap">
         <h2 id="about-h" class="display">Tang Yan Sheng</h2>
@@ -163,6 +191,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js"></script>
+<script type="module" src="js/well.js" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

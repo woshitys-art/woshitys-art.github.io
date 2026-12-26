@@ -133,8 +133,7 @@ function build() {
   dlg.querySelector('.lib-close').addEventListener('click', () => dlg.close());
   dlg.querySelector('.lib-back').addEventListener('click', back);
   dlg.querySelectorAll('.lib-act').forEach((b) => b.addEventListener('click', () => {
-    setView('details');
-    if (b.dataset.act === 'open') setTimeout(openTome, 380);
+    if (b.dataset.act === 'open') openNow(); else setView('details');
   }));
   dlg.querySelector('.open-pill').addEventListener('click', openTome);
   dlg.querySelectorAll('[data-turn]').forEach((b) => b.addEventListener('click', () => turn(+b.dataset.turn)));
@@ -148,6 +147,7 @@ function build() {
   // Esc steps back one level instead of leaving at once
   dlg.addEventListener('cancel', (e) => { if (view !== 'row') { e.preventDefault(); back(); } });
   dlg.addEventListener('close', () => {
+    clearTimeout(opening);
     document.documentElement.classList.remove('viewer-open');
     const cb = onClose; onClose = null; if (cb) cb();
   });
@@ -155,7 +155,7 @@ function build() {
     if (view === 'row') {
       if (e.key === 'ArrowRight') { e.preventDefault(); select(active + 1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); select(active - 1); }
-      if (e.key === 'Enter' && e.target === row) { e.preventDefault(); setView('details'); }
+      if (e.key === 'Enter' && e.target === row) { e.preventDefault(); openNow(); }
     } else if (view === 'open') {
       if (e.key === 'ArrowRight') { e.preventDefault(); turn(1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1); }
@@ -201,7 +201,7 @@ function fillShelf() {
     slot.setAttribute('role', 'option');
     slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
     slot.append(...footing(b, i), box(b, i));
-    slot.addEventListener('click', () => { if (moved) return; i === active ? setView('details') : select(i); });
+    slot.addEventListener('click', () => { if (moved) return; i === active ? openNow() : select(i); });
     track.append(slot);
   });
   // plain books either side so the row reads as a full shelf
@@ -371,6 +371,15 @@ function setSpin() {
   tome.style.setProperty('--foil', `${Math.round(62 + spin.y * 1.3 + spin.x * 0.6)}%`);
 }
 
+// straight from the shelf to the open pages, and closing it goes straight back to the shelf
+let direct = false, opening = 0;
+function openNow() {
+  if (view !== 'row') return;
+  setView('details');
+  direct = true;
+  opening = setTimeout(openTome, 380);
+}
+
 function openTome() {
   if (view === 'row') setView('details');
   view = 'open';
@@ -393,6 +402,7 @@ function shutTome() {
   spin = { x: -8, y: -24 };
   setSpin();
   labels();
+  if (direct) opening = setTimeout(() => setView('row'), 420);     // let the cover close first
 }
 
 function turn(d) {
@@ -484,6 +494,8 @@ function redraw() {
 
 // ---------- views ----------
 function setView(v) {
+  clearTimeout(opening);
+  direct = false;
   if (v === 'details' && view === 'row') {
     buildTome();
     const b = books[active];
@@ -503,7 +515,7 @@ function setView(v) {
 function labels() {
   dlg.querySelector('.lib-back span').textContent = view === 'row' ? 'Back to the well' : view === 'details' ? 'Back to the shelf' : 'Close the book';
   dlg.querySelector('.lib-hint').textContent = view === 'row'
-    ? 'Scroll, drag or use the arrow keys to look along the shelf. Click the front book to take it out.'
+    ? 'Scroll, drag or use the arrow keys to look along the shelf. Click the front book to open it.'
     : view === 'details' ? 'Click the book to open it, or drag to turn it over.' : 'Drag a page across or use the arrows to turn it. The pen marks the page.';
 }
 
