@@ -72,9 +72,9 @@ export const contact = {
 };
 
 // The bookshelf. One book per certificate or event.
-// To fill a book in: put the files in img/books/<id>/, then set `cover` to the
-// certificate image (or leave it null for a plain cloth cover) and list the
-// photos with a caption each, e.g.
+// To fill a book in: put the files in img/books/<id>/, then list the
+// certificates in `certs` and the photos in `photos`, each with a caption. Add
+// `wide: true` to landscape pictures, so that two of them share a page. e.g.
 //   photos: [{ src: 'img/books/maritime/1.jpg', caption: 'At the M.O.L. booth' }]
 // Books with no photos show labelled empty pages.
 // Books are shown in A to Z order by title, whatever order they are listed in.
@@ -83,12 +83,113 @@ export const shelves = [
 ];
 
 export const books = ([
-  { id: 'maritime', shelf: 'experience', title: 'Singapore Maritime Week', year: '2026', color: '#1f4e79', cover: null, note: 'Industry attendee. Spoke with shipping lines, classification societies and maritime start-ups.', photos: [] },
-  { id: 'lex', shelf: 'experience', title: 'LeX Vietnam field research', year: '2026', color: '#7a3b1d', cover: null, note: 'Two weeks in a sugar-making village near Da Nang, mapping production from cane to product.', photos: [] },
-  { id: 'policy', shelf: 'experience', title: 'Youth Policy Competition, 2nd place', year: '2026', color: '#5b1f2e', cover: null, note: 'Team of four. Youth online safety framework, defended in a live Q&A.', photos: [] },
-  { id: 'asean', shelf: 'experience', title: 'Youth Model ASEAN, Lao PDR', year: '2026', color: '#24503f', cover: null, note: 'Delegate for Lao PDR on ASEAN\'s ageing population, plus an AWS industry visit.', photos: [] },
-  { id: 'mos', shelf: 'experience', title: 'MOS Expert: Excel', year: '2026', color: '#1d6b45', cover: null, note: 'Microsoft Office Specialist Expert certification, Microsoft 365 Apps.', photos: [] },
-  { id: 'vietnamese', shelf: 'experience', title: 'Vietnamese Breakthrough Module', year: '2026', color: '#8a6a1d', cover: null, note: 'Temasek Polytechnic language module.', photos: [] },
-  { id: 'rpst', shelf: 'experience', title: 'RP and ST Logistics supply chain lab', year: '2025', color: '#3d3f7a', cover: null, note: 'Industry tour: RFID, IoT dashboards and smart racks for live inventory.', photos: [] },
-  { id: 'spot', shelf: 'experience', title: 'SPOT Programme and Ambassador', year: '2025', color: '#6b2d6b', cover: null, note: 'Singapore Polytechnic Outstanding Talent programme; ambassador at SP events.', photos: [] },
+  { id: 'maritime', shelf: 'experience', title: 'Singapore Maritime Week', year: '2026', color: '#1f4e79', note: 'Industry attendee. Spoke with shipping lines, classification societies and maritime start-ups.',
+    photos: [
+      { src: 'img/books/maritime/1.webp', caption: "At Singapore Maritime Week 2026" },
+    ] },
+  { id: 'lex', shelf: 'experience', title: 'LeX Vietnam field research', year: '2026', color: '#7a3b1d', note: 'Two weeks in a sugar-making village near Da Nang, mapping production from cane to product.',
+    certs: [
+      { src: 'img/books/lex/cert.webp', caption: "Certificate of Completion, Learning Express 2026" },
+    ],
+    photos: [
+      { src: 'img/books/lex/1.webp', caption: "In the village, with one of the people we met" },
+      { src: 'img/books/lex/2.webp', caption: "Setting off from Singapore", wide: true },
+      { src: 'img/books/lex/3.webp', caption: "Gala dinner at Duy Tan University, Da Nang", wide: true },
+      { src: 'img/books/lex/4.webp', caption: "Exploring the old town" },
+      { src: 'img/books/lex/5.webp', caption: "Making a friend in the old town" },
+      { src: 'img/books/lex/6.webp', caption: "Fan and straw hat on", wide: true },
+      { src: 'img/books/lex/7.webp', caption: "The covered bridge", wide: true },
+      { src: 'img/books/lex/8.webp', caption: "Yellow walls of the old town" },
+      { src: 'img/books/lex/9.webp', caption: "By the river", wide: true },
+    ] },
+  { id: 'policy', shelf: 'experience', title: 'Youth Policy Competition, 2nd place', year: '2026', color: '#5b1f2e', note: 'Team of four. Youth online safety framework, defended in a live Q&A.',
+    certs: [
+      { src: 'img/books/policy/cert.webp', caption: "Certificate of Achievement, First Runner-Up" },
+    ],
+    photos: [
+      { src: 'img/books/policy/1.webp', caption: "Award presentation", wide: true },
+      { src: 'img/books/policy/2.webp', caption: "The team with our certificate", wide: true },
+      { src: 'img/books/policy/3.webp', caption: "Inside the auditorium at NUS" },
+      { src: 'img/books/policy/4.webp', caption: "After the prize ceremony", wide: true },
+      { src: 'img/books/policy/5.webp', caption: "With the team", wide: true },
+      { src: 'img/books/policy/6.webp', caption: "One more with everyone", wide: true },
+    ] },
+  { id: 'asean', shelf: 'experience', title: 'Youth Model ASEAN, Lao PDR', year: '2026', color: '#24503f', note: 'Delegate for Lao PDR on ASEAN\'s ageing population, plus an AWS industry visit.',
+    certs: [
+      { src: 'img/books/asean/cert.webp', caption: "Certificate of Participation, Delegate" },
+    ],
+    photos: [
+      { src: 'img/books/asean/1.webp', caption: "Representing Lao PDR in committee", wide: true },
+      { src: 'img/books/asean/2.webp', caption: "Our committee", wide: true },
+      { src: 'img/books/asean/3.webp', caption: "Dressed for the conference" },
+      { src: 'img/books/asean/4.webp', caption: "On stage at the conference" },
+      { src: 'img/books/asean/5.webp', caption: "Industry visit to Amazon Web Services", wide: true },
+      { src: 'img/books/asean/6.webp', caption: "Inside the AWS office", wide: true },
+      { src: 'img/books/asean/7.webp', caption: "At AWS" },
+    ] },
+  { id: 'mos', shelf: 'experience', title: 'MOS Expert: Excel', year: '2026', color: '#1d6b45', note: 'Microsoft Office Specialist Expert certification, Microsoft 365 Apps.',
+    certs: [
+      { src: 'img/books/mos/cert.webp', caption: "Microsoft Office Specialist, Excel Expert", wide: true },
+    ],
+    photos: [] },
+  { id: 'vietnamese', shelf: 'experience', title: 'Vietnamese Breakthrough Module', year: '2026', color: '#8a6a1d', note: 'Temasek Polytechnic language module.',
+    certs: [
+      { src: 'img/books/vietnamese/cert.webp', caption: "Certificate of Completion, Temasek Polytechnic", wide: true },
+    ],
+    photos: [] },
+  { id: 'rpst', shelf: 'experience', title: 'RP and ST Logistics supply chain lab', year: '2025', color: '#3d3f7a', note: 'Industry tour: RFID, IoT dashboards and smart racks for live inventory.',
+    photos: [
+      { src: 'img/books/rpst/1.webp', caption: "At the RP and ST Logistics Healthcare Supply Chain Lab" },
+    ] },
+  { id: 'polyforum', shelf: 'experience', title: 'Polytechnic Forum 2026', year: '2026', color: '#1b5c66', note: 'Five days with students from every polytechnic on what success and merit mean in Singapore. Interviewed seniors at an elderly centre and joined a dialogue with the Prime Minister.',
+    photos: [
+      { src: 'img/books/polyforum/1.webp', caption: "With Prime Minister Lawrence Wong" },
+      { src: 'img/books/polyforum/2.webp', caption: "Dialogue session with the Prime Minister" },
+      { src: 'img/books/polyforum/3.webp', caption: "Polytechnic Forum 2026", wide: true },
+      { src: 'img/books/polyforum/4.webp', caption: "With my group in the main hall", wide: true },
+      { src: 'img/books/polyforum/5.webp', caption: "Presenting our ideas", wide: true },
+      { src: 'img/books/polyforum/6.webp', caption: "Group discussion", wide: true },
+      { src: 'img/books/polyforum/7.webp', caption: "Building our idea in bricks and paper", wide: true },
+      { src: 'img/books/polyforum/8.webp', caption: "Group photo by the flip chart", wide: true },
+      { src: 'img/books/polyforum/9.webp', caption: "New friends from other polytechnics" },
+      { src: 'img/books/polyforum/10.webp', caption: "Between sessions" },
+      { src: 'img/books/polyforum/11.webp', caption: "With a fellow SP student" },
+    ] },
+  { id: 'sylp', shelf: 'experience', title: 'Singapore Young Leaders Programme', year: '2026', color: '#7a2440', note: 'Three-day National Youth Council camp on leading a team: adapting, listening and bringing out the best in others.',
+    photos: [
+      { src: 'img/books/sylp/1.webp', caption: "Everyone on the programme", wide: true },
+      { src: 'img/books/sylp/2.webp', caption: "My group on stage", wide: true },
+      { src: 'img/books/sylp/3.webp', caption: "On the ropes" },
+      { src: 'img/books/sylp/4.webp', caption: "Group 16" },
+      { src: 'img/books/sylp/5.webp', caption: "Outdoors with the group", wide: true },
+      { src: 'img/books/sylp/6.webp', caption: "Sunset at camp", wide: true },
+      { src: 'img/books/sylp/7.webp', caption: "At the closing ceremony" },
+      { src: 'img/books/sylp/8.webp', caption: "Out exploring" },
+      { src: 'img/books/sylp/9.webp', caption: "At the mission wall", wide: true },
+      { src: 'img/books/sylp/10.webp', caption: "With friends from camp", wide: true },
+      { src: 'img/books/sylp/11.webp', caption: "Under the globe", wide: true },
+      { src: 'img/books/sylp/12.webp', caption: "Learning with SAVH", wide: true },
+      { src: 'img/books/sylp/13.webp', caption: "A quiet minute" },
+    ] },
+  { id: 'switch', shelf: 'experience', title: 'SWITCH innovation week', year: '2025', color: '#8a2f22', note: 'Singapore Week of Innovation and Technology. Went booth to booth to see where new technology is taking the market.',
+    photos: [
+      { src: 'img/books/switch/1.webp', caption: "At SWITCH, 31 October 2025" },
+    ] },
+  { id: 'batam', shelf: 'experience', title: 'Diplomacy lecture, Batam', year: '2025', color: '#2f5a3a', note: 'Lecture by a Singapore Vice Consul on cross-border work and Singapore and Indonesia relations.',
+    photos: [
+      { src: 'img/books/batam/1.webp', caption: "At the lecture, 2 July 2025", wide: true },
+    ] },
+  { id: 'portfolio', shelf: 'experience', title: 'Portfolio workshop', year: '2025', color: '#54483a', note: 'Learned who a portfolio is for and why to start early. This site is what came of it.',
+    photos: [
+      { src: 'img/books/portfolio/1.webp', caption: "At the workshop, 20 June 2025", wide: true },
+    ] },
+  { id: 'taekwondo', shelf: 'experience', title: 'Taekwondo black belt, 1st Dan', year: '2024', color: '#2a2a30', note: 'Awarded by the Singapore Taekwondo Federation in April 2024.',
+    certs: [
+      { src: 'img/books/taekwondo/cert.webp', caption: "1st Dan certificate, Singapore Taekwondo Federation", wide: true },
+    ],
+    photos: [] },
+  { id: 'spot', shelf: 'experience', title: 'SPOT Programme and Ambassador', year: '2025', color: '#6b2d6b', note: 'Singapore Polytechnic Outstanding Talent programme; ambassador at SP events.',
+    photos: [
+      { src: 'img/books/spot/1.webp', caption: "SPOT Ambassador at the SP Open House, 9 January 2026", wide: true },
+    ] },
 ]).sort((a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }));

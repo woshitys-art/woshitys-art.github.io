@@ -274,9 +274,14 @@ function select(i) {
 
 // ---------- details and the open book ----------
 function faces(b) {
-  const list = [{ kind: 'cover' }, { kind: 'inside' }, { kind: 'cert' }];
-  if (b.photos.length) b.photos.forEach((p, n) => list.push({ kind: 'photo', ...p, n: n + 1 }));
-  else for (let n = 1; n <= 4; n++) list.push({ kind: 'empty', n });
+  const list = [{ kind: 'cover' }, { kind: 'inside' }];
+  (b.certs || []).forEach((c) => list.push({ kind: 'photo', items: [c] }));
+  // landscape pictures next to each other share a page, one above the other
+  for (let i = 0; i < b.photos.length; i++) {
+    const p = b.photos[i], q = b.photos[i + 1];
+    if (p.wide && q?.wide) { list.push({ kind: 'photo', items: [p, q] }); i++; } else list.push({ kind: 'photo', items: [p] });
+  }
+  if (list.length === 2) for (let n = 1; n <= 4; n++) list.push({ kind: 'empty', n });
   if (list.length % 2) list.push({ kind: 'end' });
   return list;
 }
@@ -288,18 +293,18 @@ function pageFace(b, p, side) {
   if (p.kind === 'inside') {
     f.classList.add('inside');
     f.append(el('span', 'kind', kindOf(b)), el('strong', '', b.title), el('p', '', b.note), el('span', 'yr', b.year));
-  } else if (p.kind === 'cert') {
-    f.classList.add('paper');
-    if (b.cover) { const img = el('img'); img.src = b.cover; img.alt = `Certificate: ${b.title}`; img.draggable = false; f.append(img); }
-    else { const s = el('div', 'slot'); s.append(el('span', '', b.shelf === 'experience' ? 'Main photo' : 'Certificate'), el('small', '', 'Set it as the book cover in src/data.js')); f.append(s); }
   } else if (p.kind === 'photo') {
     f.classList.add('paper');
-    const img = el('img'); img.src = p.src; img.alt = p.caption || b.title; img.draggable = false; img.loading = 'lazy';
-    f.append(img, el('p', 'cap', p.caption || ''));
+    for (const it of p.items) {
+      const fig = el('figure'), img = el('img');
+      img.src = it.src; img.alt = it.caption || b.title; img.draggable = false;
+      fig.append(img, el('figcaption', 'cap', it.caption || ''));
+      f.append(fig);
+    }
   } else if (p.kind === 'empty') {
     f.classList.add('paper');
     const s = el('div', 'slot');
-    s.append(el('span', '', `Photo ${p.n}`), el('small', '', `img/books/${b.id}/${p.n}.jpg`));
+    s.append(el('span', '', `Photo ${p.n}`), el('small', '', `img/books/${b.id}/${p.n}.webp`));
     f.append(s, el('p', 'cap', 'Caption for this photo'));
   } else f.classList.add('end');
   return f;

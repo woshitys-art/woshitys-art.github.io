@@ -30,9 +30,9 @@ Live site: https://woshitys-art.github.io
 ## Filling in the bookshelf
 Each certificate or event is a book in `books` in `src/data.js`.
 1. Put the files in `img/books/<id>/` (for example `img/books/maritime/`).
-2. Set `cover` to the certificate image, or leave it `null` for a plain cloth cover.
-3. List the photos: `photos: [{ src: 'img/books/maritime/1.jpg', caption: 'At the M.O.L. booth' }]`.
-4. Rebuild the JavaScript (below). Books with no photos show labelled empty pages.
+2. List certificates in `certs` and photos in `photos`, each as `{ src, caption }`. Add `wide: true` to landscape pictures so two share a page.
+3. Optionally set `cover` to an image; leave it out for a plain cloth cover.
+4. Rebuild the JavaScript (below). Books with nothing listed show labelled empty pages.
 
 ## Rebuilding the JavaScript
 After editing `src/`, rebuild with esbuild and three.js installed:

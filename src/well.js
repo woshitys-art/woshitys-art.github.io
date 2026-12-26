@@ -552,7 +552,7 @@ function startWell() {
   // fillers slump in small groups, the way a loosely packed shelf does
   const fillerRun = (n, first) => { const out = [fillerSpec(first), fillerSpec(first)]; while (out.length < n) { const lean = frnd() < 0.45 ? 0.012 * (frnd() - 0.5) : (frnd() - 0.35) * 0.2; for (let k = 1 + Math.floor(frnd() * 4); k > 0 && out.length < n; k--) out.push(fillerSpec(lean + (frnd() - 0.5) * 0.015)); } return out; };
 
-  // two rows of experiences in A to Z order (four each), unnamed books fill the rest;
+  // two rows of experiences in A to Z order, split evenly, unnamed books fill the rest;
   // the bottom row holds the project reels
   const nameplate = (text, y) => {
     const { map, surf } = plaque(text);
@@ -565,13 +565,14 @@ function startWell() {
   nameplate('Experiences', levels[3] - 0.062);
   nameplate('Projects', levels[1] - 0.062);
   const LEAN = [0.012, 0.05, 0.044, -0.01, -0.012, 0.035, 0.04, 0.01];
+  const PER_ROW = Math.ceil(books.length / 2);
   [2, 1].forEach((row, r) => {
-    const mine = books.slice(r * 4, r * 4 + 4).map((b, n) => {
-      const i = r * 4 + n;
-      return { b, h: 0.42 + ((i * 37) % 7) * 0.016, t: 0.084 + ((i * 13) % 4) * 0.012, lean: LEAN[i], turn: ((i * 29) % 5 - 2) * 0.012, z: 0.018 + ((i * 17) % 4) * 0.007 };
+    const mine = books.slice(r * PER_ROW, (r + 1) * PER_ROW).map((b, n) => {
+      const i = r * PER_ROW + n;
+      return { b, h: 0.42 + ((i * 37) % 7) * 0.016, t: 0.084 + ((i * 13) % 4) * 0.012, lean: LEAN[i % LEAN.length], turn: ((i * 29) % 5 - 2) * 0.012, z: 0.018 + ((i * 17) % 4) * 0.007 };
     });
     const stack = r === 1 ? 0.47 : 0;           // room for a few books lying flat
-    const end = standRow(row, [...mine, ...fillerRun(30, LEAN[r * 4 + 3])], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack, (it, pos, rot) => {
+    const end = standRow(row, [...mine, ...fillerRun(30, mine.at(-1).lean)], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack, (it, pos, rot) => {
       if (!it.b) { bakeAt(it, pos, rot); return; }
       const skin = { bumpMap: hide, bumpScale: 0.7, roughnessMap: hide, roughness: 0.95 };
       const spine = new MeshStandardMaterial({ map: spineTex(it.b), ...skin });
