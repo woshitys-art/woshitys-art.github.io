@@ -12,6 +12,7 @@ import {
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
   BackSide, MathUtils, RepeatWrapping, Plane, ShaderChunk,
 } from 'three';
+import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeFinish, screenMat } from './post.js';
@@ -183,7 +184,8 @@ function startWell() {
   scene.add(spot, spot.target);
 
   // ---------- the door to the art hallway ----------
-  // Cool moonlight against the warm room: navy at the top, teal where it pools
+  // Cool moonlight against the warm room. This flat picture is only for the floor's reflection;
+  // the doorway itself is drawn with real depth
   const doorTex = gradientTex(256, 512, (g, w, h) => {
     const l = g.createLinearGradient(0, 0, 0, h);
     l.addColorStop(0, '#0a1830'); l.addColorStop(0.45, '#143c5c'); l.addColorStop(0.8, '#1f6777'); l.addColorStop(1, '#123743');
@@ -202,18 +204,11 @@ function startWell() {
   });
   const door = new Object3D();
   const doorW = 1.35, doorH = 2.6;
-  const doorway = new Mesh(new PlaneGeometry(doorW, doorH), screenMat(doorTex, 0xffffff, false));
+  const doorway = new Mesh(new PlaneGeometry(doorW, doorH), doorwayMat(doorW, doorH, { base: 0x1b4a68, glow: 0x7cc6d8, lamp: 0xffb066 }));
   doorway.position.y = doorH / 2;
   door.add(doorway);
   const jambMat = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.5 });
-  for (const x of [-doorW / 2 - 0.07, doorW / 2 + 0.07]) {
-    const j = new Mesh(new BoxGeometry(0.14, doorH + 0.14, 0.3), jambMat);
-    j.position.set(x, doorH / 2 + 0.07, 0.06); door.add(j);
-  }
-  const lintel = new Mesh(new BoxGeometry(doorW + 0.36, 0.14, 0.34), jambMat);
-  lintel.position.set(0, doorH + 0.07, 0.07); door.add(lintel);
-  const sill = new Mesh(new BoxGeometry(doorW, 0.03, 0.3), jambMat);
-  sill.position.set(0, 0.015, 0.08); door.add(sill);
+  doorCase(door, doorW, doorH, jambMat);
   const doorDir = new Vector3(Math.cos(DOOR_ANGLE), 0, Math.sin(DOOR_ANGLE));
   door.position.copy(doorDir).multiplyScalar(R - 0.02).setY(FLOOR);
   door.lookAt(0, FLOOR, 0);
@@ -344,6 +339,30 @@ function startWell() {
     scene.add(m);
     return m;
   });
+  // at rest the beam covers every lit screen: the smallest rectangle, seen from the lens,
+  // that holds all of their corners
+  const broad = { corners: [0, 1, 2, 3].map(() => new Vector3()), glow: new Vector3() };
+  function coverLit() {
+    const pts = [];
+    front.forEach((m) => {
+      if (!m.userData.src) return;
+      const n = new Vector3(m.base.x, 0, m.base.z).normalize(), side = new Vector3(-n.z, 0, n.x);
+      for (const u of [-1, 1]) for (const v of [-1, 1]) pts.push(m.base.clone().addScaledVector(side, u * SW * 0.54).add(new Vector3(0, v * SH * 0.56, 0)));
+    });
+    if (!pts.length) return;
+    const lens = PJ.clone().setY(FLOOR + 1.4);
+    const axis = pts.reduce((s, p) => s.add(p.clone().sub(lens).normalize()), new Vector3()).normalize();
+    const right = new Vector3().crossVectors(axis, new Vector3(0, 1, 0)).normalize(), up = new Vector3().crossVectors(right, axis);
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9, depth = 0;
+    pts.forEach((p) => {
+      const d = p.clone().sub(lens), z = d.dot(axis), x = d.dot(right) / z, y = d.dot(up) / z;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); depth = Math.max(depth, z);
+    });
+    [[x0, y1], [x1, y1], [x1, y0], [x0, y0]].forEach(([x, y], i) =>
+      broad.corners[i].copy(lens).addScaledVector(axis, depth).addScaledVector(right, x * depth).addScaledVector(up, y * depth));
+    const mid = pts.reduce((s, p) => s.add(p), new Vector3()).divideScalar(pts.length);
+    broad.glow.set(mid.x, 0, mid.z).setLength(R - 2.1).setY(mid.y);
+  }
   function showOnFront(list) {
     // only the six screens between the door and the shelf light up; the viewer has every slide
     front.forEach((m, i) => {
@@ -351,6 +370,7 @@ function startWell() {
       m.material.map = sl ? getTex(sl.src) : darkTextures[i % 4];
       m.userData = sl || {};
     });
+    coverLit();
     paintStrip();
   }
   // redraw what the floor reflects: the doorway and the lit slides, at their place on the wall
@@ -373,12 +393,6 @@ function startWell() {
   // ---------- the film projector and its reels ----------
   const proj = buildProjector(PJ, TEX, scene.environment);
   scene.add(proj.group);
-  const broad = { target: new Vector3(Math.cos(FRONT_A) * (R - 0.1), FLOOR + 2.4, Math.sin(FRONT_A) * (R - 0.1)), w: 3.4, h: 1.55 };
-  {
-    const t = new Vector3(-Math.sin(FRONT_A), 0, Math.cos(FRONT_A));
-    broad.corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) =>
-      broad.target.clone().addScaledVector(t, u * broad.w).add(new Vector3(0, v * broad.h, 0)));
-  }
   const beamNow = { corners: broad.corners.map((c) => c.clone()) };
   const hoverCorners = [0, 1, 2, 3].map(() => new Vector3());
   const HC = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
@@ -388,9 +402,9 @@ function startWell() {
   fill.position.copy(PJ).add(new Vector3(0.7, 1.5, 1.3));
   scene.add(fill);
   // the lit wall throws warm light back into the room
-  const BOUNCE = 11;
+  const BOUNCE = 14;
   const bounce = new PointLight(0xffbf80, BOUNCE, 8.5, 1.6);
-  bounce.position.set(Math.cos(FRONT_A) * (R - 1.9), FLOOR + 2.3, Math.sin(FRONT_A) * (R - 1.9));
+  bounce.position.copy(broad.glow);
   scene.add(bounce);
 
   // ---------- light you can see: the beam, its dust, and moonlight through the door ----------
@@ -963,14 +977,17 @@ function startWell() {
   addEventListener('pageshow', (e) => { if (e.persisted) { override = null; stage.classList.remove('leaving'); } });
 
   // ---------- loop ----------
-  let last = performance.now(), beat = 0;
+  let last = performance.now(), beat = 0, covered = 0;
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     const dtp = Math.min(0.25, (now - last) / 1000);   // the fall keeps time even on slow frames
     last = now;
     const visible = scrollY < fall.offsetTop + fall.offsetHeight;
-    if (visible && !document.hidden) {
+    // an open library covers the room completely, so leave the graphics card to it
+    const library = document.querySelector('dialog.library[open]');
+    covered = library ? covered || now : 0;
+    if (visible && !document.hidden && !(covered && now - covered > 700)) {
       readScroll();
       const prev = pShown < 0 ? pTarget : pShown;
       pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dtp / 0.5));
@@ -1016,16 +1033,17 @@ function startWell() {
       const kk = 1 - Math.exp(-dt / 0.1);
       beamNow.corners.forEach((c, i) => c.lerp(want[i], kk));
       const turned = aimProjector(proj, beamNow, dt);
-      beam.set(_from, beamNow.corners, 1.2 - 0.15 * focus);
-      beam.uniforms.uSoft.value[1] = 0.36 - 0.21 * focus;      // broad light feathers out, a slide gets a clean edge
+      beam.set(_from, beamNow.corners, 1.14 - 0.09 * focus);
+      beam.uniforms.uSoft.value[1] = 0.24 - 0.09 * focus;      // broad light feathers out, a slide gets a clean edge
       // the lamp breathes with the shutter: small and quick, so it is felt more than seen
       const lamp = flick > 0 ? 0.35 + Math.random() * 0.4
         : reduce ? 1 : 1 - 0.035 * (0.5 + 0.5 * Math.sin(proj.reels[0].rotation.x * 5)) - 0.03 * (0.5 + 0.5 * Math.sin(tt * 23.1) * Math.sin(tt * 7.7));
       // a narrow beam is a brighter one: aimed at a single slide the light visibly reaches it
       focus += ((aimAt ? 1 : 0) - focus) * kk;
-      beam.uniforms.uPower.value = BEAM * lamp * (1 + 0.7 * focus);
-      beam.uniforms.uFalloff.value = 3.4 - 0.9 * focus;
+      beam.uniforms.uPower.value = BEAM * lamp * (0.72 + 0.98 * focus);
+      beam.uniforms.uFalloff.value = 2.1 + 0.4 * focus;
       bounce.intensity = BOUNCE * lamp;
+      bounce.position.lerp(broad.glow, kk);
       floorU.uGlow.value = lamp;
       halo.position.copy(_from); halo.material.opacity = 1; halo.scale.setScalar(0.62 * (0.94 + 0.06 * lamp));
       beam.uniforms.uTime.value = moonbeam.uniforms.uTime.value = tt % 10000;

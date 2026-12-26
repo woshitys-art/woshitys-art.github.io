@@ -9,6 +9,7 @@ import {
   Vector2, Vector3, Raycaster, HemisphereLight, PointLight, SpotLight, BackSide, FrontSide, DoubleSide, MathUtils,
   ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
 } from 'three';
+import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
@@ -203,13 +204,11 @@ function startHall() {
     m.receiveShadow = true;
     g.add(m);
     if (withDoor) {
-      const d = new Mesh(new PlaneGeometry(1.3, 2.5), screenMat(doorTex(), 0xffffff, false));
+      const d = new Mesh(new PlaneGeometry(1.3, 2.5), doorwayMat(1.3, 2.5, { base: 0x4a2a12, glow: 0xffb566, lamp: 0xffc27a, art: 0, length: 6 }));
       d.position.set(0, 1.25, 0.02);
       d.userData.door = true;
       g.add(d);
-      const frame = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.5 });
-      for (const x of [-0.72, 0.72]) { const j = new Mesh(new BoxGeometry(0.14, 2.64, 0.26), frame); j.position.set(x, 1.32, 0.06); g.add(j); }
-      const l = new Mesh(new BoxGeometry(1.66, 0.14, 0.3), frame); l.position.set(0, 2.57, 0.07); g.add(l);
+      doorCase(g, 1.3, 2.5, new MeshStandardMaterial({ color: 0x2a2320, roughness: 0.5, metalness: 0.35 }));
     }
     g.position.set(Math.cos(th) * RC, 0, Math.sin(th) * RC);
     // face along the passage
@@ -542,20 +541,6 @@ function startHall() {
   });
 
   // ---------- textures ----------
-  // the lamplit room you came from, just suggested
-  function doorTex() {
-    return canvasTex(256, 512, (g, w, h) => {
-      const l = g.createLinearGradient(0, 0, 0, h);
-      l.addColorStop(0, '#160d06'); l.addColorStop(0.5, '#54300f'); l.addColorStop(0.8, '#a4642a'); l.addColorStop(1, '#4a2a10');
-      g.fillStyle = l; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(12,6,2,.45)';
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(w * 0.34, h * 0.3); g.lineTo(w * 0.34, h * 0.74); g.lineTo(0, h); g.fill();
-      g.beginPath(); g.moveTo(w, 0); g.lineTo(w * 0.66, h * 0.3); g.lineTo(w * 0.66, h * 0.74); g.lineTo(w, h); g.fill();
-      const m = g.createRadialGradient(w / 2, h * 0.5, 0, w / 2, h * 0.5, h * 0.4);
-      m.addColorStop(0, 'rgba(255,220,160,.8)'); m.addColorStop(0.35, 'rgba(255,176,96,.32)'); m.addColorStop(1, 'rgba(255,160,80,0)');
-      g.fillStyle = m; g.fillRect(0, 0, w, h);
-    });
-  }
   function commissionTex() {
     const t = canvasTex(400, 512, (g, w, h) => {
       g.fillStyle = '#16213c'; g.fillRect(0, 0, w, h);

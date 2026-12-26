@@ -10,7 +10,7 @@ import { ADD_LIGHT } from './shaft.js';
 // Bloom touches only what is brighter than a lit page (lens, LEDs, a highlighted slide).
 // The alpha channel says what to tone map: the room writes 1; pictures write 0 and keep
 // their exact colours, because ACES greys white pages.
-const LEVELS = [{ px: 1, bloom: true }, { px: 0.75, bloom: true }, { px: 0.55, bloom: false }];
+const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bloom: false }];
 
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
@@ -46,12 +46,15 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   const pinned = new URLSearchParams(location.search).get('quality');
   let level = pinned ? MathUtils.clamp(+pinned || 0, 0, 2) : 0;
   let W = 4, H = 4, last = 0;
-  const pace = { sum: 0, n: 0, hold: 0 };
+  const pace = { sum: 0, n: 0, hold: 0, first: 0, done: false };
+  const rest = () => { last = 0; pace.sum = pace.n = pace.hold = 0; };
 
   function resize(w = W, h = H) {
     W = w; H = h;
     // very large windows are drawn a little under full sharpness: 4.5 million pixels is plenty
-    const pr = Math.min(PIXELS, Math.sqrt(4.5e6 / (w * h))) * LEVELS[level].px;
+    // and it never drops below 0.8 of a pixel, where the picture starts to look out of focus
+    const full = Math.min(PIXELS, Math.sqrt(4.5e6 / (w * h)));
+    const pr = Math.max(full * LEVELS[level].px, Math.min(full, 0.8));
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(pr);
@@ -59,7 +62,8 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     bloom.setSize((w * pr) / 2, (h * pr) / 2);      // glow is soft anyway, so work at half size
     onResize(w, h, h * pr);
   }
-  // Steps down if frames stay slow, and never back up, so it cannot flicker.
+  // Steps down if frames stay slow. If neither step makes frames faster, sharpness was not the
+  // cause (battery saver, a busy computer), so full quality comes back for good.
   function setLevel(q) {
     level = q;
     bloom.enabled = LEVELS[q].bloom;
@@ -67,14 +71,20 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     resize();
   }
   function watchPace(ms, now) {
-    if (pinned || level === 2 || ms > 1500) return;        // a long gap is a hidden tab, not a slow frame
+    if (pinned || pace.done || ms > 1500) return;        // a long gap is a hidden tab, not a slow frame
     if (!pace.hold) pace.hold = now + 1500;                // let the first uploads finish
     if (now < pace.hold) return;
     pace.sum += ms; pace.n++;
     if (pace.n < 45 && (pace.sum < 2000 || pace.n < 4)) return;
     const avg = pace.sum / pace.n;
     pace.sum = pace.n = 0;
-    if (avg > 21) { setLevel(level + 1); pace.hold = now + 1000; }
+    if (level === 2) {
+      pace.done = true;
+      if (avg > pace.first * 0.85) setLevel(0);
+    } else if (avg > 21) {
+      if (level === 0) pace.first = avg;
+      setLevel(level + 1); pace.hold = now + 1000;
+    }
   }
 
   return {
@@ -91,10 +101,12 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     render(now) {
       grade.uniforms.uTime.value = (now % 10000) / 1000;
       composer.render();
+      // an open dialog slows the page for its own reasons: do not judge the room by it
+      if (document.querySelector('dialog[open]')) { rest(); return; }
       if (last) watchPace(now - last, now);
       last = now;
     },
-    pause() { last = 0; },
+    pause: rest,
   };
 }
 

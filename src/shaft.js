@@ -70,7 +70,7 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
           // round at the lens, square at the screen
           float edge = mix(smoothstep(1.0, 0.1, length(uv)), e2.x * e2.y, smoothstep(0.02, 0.4, q.z));
           // thins out again just before it lands, so what it lands on stays readable
-          float dens = (exp(-uFalloff * q.z) + uCore * exp(-14.0 * q.z)) * (1.0 - 0.65 * smoothstep(0.7, 1.0, q.z));
+          float dens = (exp(-uFalloff * q.z) + uCore * exp(-14.0 * q.z)) * (1.0 - 0.88 * smoothstep(0.45, 0.95, q.z));
           float n = texture2D(uNoise, p.xz * 0.21 + vec2(p.y * 0.37 + uTime * 0.011, uTime * -0.007 - p.y * 0.18)).r;
           float r = texture2D(uNoise, uv * 0.22 + vec2(uTime * 0.006, 0.31)).g;
           sum += edge * dens * mix(1.0, n * n * 3.2, uHaze) * mix(1.0, r * r * 3.4, uStreaks);
