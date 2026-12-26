@@ -7,8 +7,12 @@ import {
   BoxGeometry, CylinderGeometry, RingGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, TextureLoader, SRGBColorSpace, Vector2, Vector3, Raycaster,
   AmbientLight, HemisphereLight, PointLight, AdditiveBlending, BackSide, FrontSide,
-  DoubleSide, MathUtils,
+  DoubleSide, MathUtils, SpotLight, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator,
+  RepeatWrapping, TorusGeometry, Object3D,
 } from 'three';
+import { RoomEnvironment } from 'three-addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
+import { makePost } from './post.js';
 import { artworks } from './data.js';
 
 const root = document.documentElement;
@@ -61,32 +65,59 @@ function startHall() {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFSoftShadowMap;
   const scene = new Scene();
   scene.background = new Color(0x0d1426);
   scene.fog = new Fog(0x0d1426, 6, 26);
   const camera = new PerspectiveCamera(56, 1, 0.05, 80);
-  scene.add(new AmbientLight(0x9fb0d8, 0.85));
-  scene.add(new HemisphereLight(0x4a5f99, 0x1a1408, 0.6));
+  scene.add(new AmbientLight(0x9fb0d8, 0.6));
+  scene.add(new HemisphereLight(0x4a5f99, 0x1a1408, 0.45));
+  {
+    const pm = new PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.12;
+    pm.dispose();
+  }
+  const post = makePost(renderer, scene, camera, { strength: 0.4, threshold: 1, vignette: 0.5 });
 
   const span = WALL_A - WALL_B;
   // three.js cylinders start at +z and turn towards +x; convert our angle (x = cos, z = sin)
   const cylStart = Math.PI / 2 - WALL_A;
-  const wallMat = (side) => new MeshStandardMaterial({ color: 0x1c2a4c, roughness: 0.92, side });
+  const wallTex = plasterTex();
+  const wallMat = (side) => new MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: 0.9, side });
   const outer = new Mesh(new CylinderGeometry(RO, RO, H, 120, 1, true, cylStart, span), wallMat(BackSide));
   outer.position.y = H / 2;
   const inner = new Mesh(new CylinderGeometry(RI, RI, H, 90, 1, true, cylStart, span), wallMat(FrontSide));
   inner.position.y = H / 2;
+  outer.receiveShadow = inner.receiveShadow = true;
   scene.add(outer, inner);
+  // skirting and picture rail mouldings along both walls
+  const trim = new MeshStandardMaterial({ color: 0x2b2a2e, roughness: 0.45, metalness: 0.1 });
+  const brassRail = new MeshStandardMaterial({ color: 0xb8924c, roughness: 0.3, metalness: 0.9 });
+  for (const [rad, side] of [[RO - 0.03, BackSide], [RI + 0.03, FrontSide]]) {
+    const skirt = new Mesh(new CylinderGeometry(rad, rad, 0.18, 120, 1, true, cylStart, span), trim.clone());
+    skirt.material.side = side; skirt.position.y = 0.09; scene.add(skirt);
+    const dado = new Mesh(new CylinderGeometry(rad, rad, 0.05, 120, 1, true, cylStart, span), trim.clone());
+    dado.material.side = side; dado.position.y = 0.95; scene.add(dado);
+    const rail = new Mesh(new CylinderGeometry(rad - 0.01, rad - 0.01, 0.025, 120, 1, true, cylStart, span), brassRail.clone());
+    rail.material.side = side; rail.position.y = H - 0.55; scene.add(rail);
+  }
+  // a cove light running along the ceiling
+  for (const rad of [RO - 0.25, RI + 0.25]) {
+    const cove = new Mesh(new CylinderGeometry(rad, rad, 0.03, 120, 1, true, cylStart, span), new MeshBasicMaterial({ color: new Color(0xffd9a0).multiplyScalar(1.6), toneMapped: false, side: DoubleSide }));
+    cove.position.y = H - 0.08; scene.add(cove);
+  }
 
-  const floorTex = tex(1024, 64, (g, w, h) => {
-    g.fillStyle = '#3a2c1c'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < w; x += 22) { g.fillStyle = `rgba(0,0,0,${0.08 + (x * 7 % 13) / 130})`; g.fillRect(x, 0, 2, h); }
-  });
+  const floorTex = parquetTex();
   const ringStart = WALL_B;  // with the y flip below, ring angle = our angle
-  const floor = new Mesh(new RingGeometry(RI, RO, 120, 1, ringStart, span), new MeshStandardMaterial({ map: floorTex, roughness: 0.6, color: 0x9a8a78 }));
+  const floor = new Mesh(new RingGeometry(RI, RO, 120, 1, ringStart, span), new MeshStandardMaterial({ map: floorTex, roughness: 0.42, metalness: 0.05, color: 0xb0a090 }));
   floor.rotation.x = -Math.PI / 2;
   floor.scale.y = -1;  // flip so angles match x = cos, z = sin
   floor.material.side = DoubleSide;
+  floor.receiveShadow = true;
   scene.add(floor);
   const ceil = new Mesh(new RingGeometry(RI, RO, 120, 1, ringStart, span), new MeshStandardMaterial({ color: 0x111a30, side: DoubleSide }));
   ceil.rotation.x = -Math.PI / 2; ceil.scale.y = -1; ceil.position.y = H;
@@ -134,8 +165,10 @@ function startHall() {
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = fade; g.fillRect(0, 0, w, h);
   });
-  const frameMat = new MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.38, metalness: 0.6 });
+  const frameMat = new MeshStandardMaterial({ color: 0xc19a4e, roughness: 0.32, metalness: 0.85, map: giltTex() });
   const lampMat = new MeshStandardMaterial({ color: 0x9c7a34, roughness: 0.3, metalness: 0.8 });
+  const stepMat = new MeshStandardMaterial({ color: 0x1c1712, roughness: 0.5, metalness: 0.2 });
+  const matMat = new MeshStandardMaterial({ color: 0xece4d4, roughness: 0.95 });
   const pickables = [];
   const loads = [];
   const stops = [];
@@ -151,32 +184,54 @@ function startHall() {
 
     const glow = new Mesh(new PlaneGeometry(w * 1.9, h * 1.9), new MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.85 }));
     glow.position.set(0, PY + h * 0.2, 0.01);
+    glow.visible = false;   // the spot light does this now
     g.add(glow);
-    const frame = new Mesh(new BoxGeometry(w + 0.12, h + 0.12, 0.07), frameMat);
-    frame.position.set(0, PY, 0.04);
+    // moulded frame: outer gilt bar, a dark inner step, then a linen mat around the work
+    const frame = new Mesh(new RoundedBoxGeometry(w + 0.3, h + 0.3, 0.09, 3, 0.03), frameMat);
+    frame.position.set(0, PY, 0.045);
+    frame.castShadow = true;
     g.add(frame);
+    const step = new Mesh(new BoxGeometry(w + 0.2, h + 0.2, 0.1), stepMat);
+    step.position.set(0, PY, 0.05);
+    g.add(step);
+    const mat = new Mesh(new PlaneGeometry(w + 0.16, h + 0.16), matMat);
+    mat.position.set(0, PY, 0.101);
+    g.add(mat);
     let face;
     if (a) {
       const t = loader.load(a.src);
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       loads.push(new Promise((res) => { const im = new Image(); im.onload = im.onerror = res; im.src = a.src; }));
-      face = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: t, toneMapped: false, color: 0xf0ece4 }));
+      face = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: t, roughness: 0.75, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));
     } else {
       face = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: commissionTex(), toneMapped: false }));
     }
-    face.position.set(0, PY, 0.08);
+    face.position.set(0, PY, 0.103);
     face.userData = { stop: idx };
     g.add(face);
     pickables.push(face);
-    const lamp = new Mesh(new BoxGeometry(Math.min(w * 0.55, 0.8), 0.05, 0.16), lampMat);
-    lamp.position.set(0, PY + h / 2 + 0.2, 0.12);
-    g.add(lamp);
+    // picture light: wall plate, two arms, a brass hood with a glowing strip underneath
+    const lampW = Math.min(w * 0.6, 0.9);
+    const ly = PY + h / 2 + 0.28;
+    const plateM = new Mesh(new BoxGeometry(0.12, 0.08, 0.02), lampMat); plateM.position.set(0, ly - 0.02, 0.01); g.add(plateM);
+    for (const sx of [-0.25, 0.25]) {
+      const arm = new Mesh(new CylinderGeometry(0.008, 0.008, 0.26, 8), lampMat);
+      arm.rotation.x = Math.PI / 2 - 0.35; arm.position.set(sx * lampW, ly + 0.03, 0.13); g.add(arm);
+    }
+    const hood = new Mesh(new CylinderGeometry(0.045, 0.045, lampW, 24, 1, false, Math.PI, Math.PI), lampMat);
+    hood.rotation.z = Math.PI / 2; hood.position.set(0, ly + 0.06, 0.26); g.add(hood);
+    const strip = new Mesh(new PlaneGeometry(lampW * 0.95, 0.02), new MeshBasicMaterial({ color: new Color(0xffe0b0).multiplyScalar(2.2), toneMapped: false }));
+    strip.rotation.x = Math.PI / 2; strip.position.set(0, ly + 0.035, 0.26); g.add(strip);
     scene.add(g);
-    const pl = new PointLight(0xffc27a, 3.2, 4.5, 1.8);
-    const nIn = p.wall === 'outer' ? -1 : 1;
-    pl.position.set(Math.cos(p.th) * (r + nIn * 1.0), PY + 1.2, Math.sin(p.th) * (r + nIn * 1.0));
-    scene.add(pl);
+    g.updateMatrixWorld(true);
+    const sp = new SpotLight(0xffc98f, 15, 6, 0.6, 0.7, 1.6);
+    sp.position.copy(g.localToWorld(new Vector3(0, ly + 0.02, 0.32)));
+    sp.target.position.copy(g.localToWorld(new Vector3(0, PY - 0.2, 0)));
+    sp.castShadow = true;
+    sp.shadow.mapSize.set(512, 512);
+    sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.02; sp.shadow.radius = 4;
+    scene.add(sp, sp.target);
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
   });
 
@@ -334,6 +389,7 @@ function startHall() {
   function resize() {
     const w = hall.clientWidth, h = hall.clientHeight;
     renderer.setSize(w, h, false);
+    post.setSize(w, h);
     camera.aspect = w / h;
     camera.fov = w < h ? 84 : 66;
     camera.updateProjectionMatrix();
@@ -362,7 +418,7 @@ function startHall() {
       }
       apply(pose);
       nearUI();
-      renderer.render(scene, camera);
+      post.render(now);
     }
     requestAnimationFrame(frame);
   }
@@ -407,4 +463,62 @@ function startHall() {
     });
     return t;
   }
+}
+
+// ---------- surface textures ----------
+function rand(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function surface(w, h, paint, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
+  return t;
+}
+// deep blue plaster over dark panelling, wrapped once round the curve
+function plasterTex() {
+  const r = rand(3);
+  return surface(2048, 512, (g, w, h) => {
+    const dado = h * (1 - 0.95 / 4.8);
+    g.fillStyle = '#263559'; g.fillRect(0, 0, w, dado);
+    for (let i = 0; i < 1800; i++) {
+      const x = r() * w, y = r() * dado, s = 6 + r() * 30;
+      g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},${0.015 + r() * 0.03})`;
+      g.beginPath(); g.ellipse(x, y, s, s * 0.6, r() * 3, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = '#18213a'; g.fillRect(0, dado, w, h - dado);
+    for (let x = 0; x < w; x += 128) {
+      g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2; g.strokeRect(x + 14, dado + 14, 100, h - dado - 34);
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.strokeRect(x + 16, dado + 16, 100, h - dado - 34);
+    }
+  }, 3, 1);
+}
+// oak parquet in a herringbone
+function parquetTex() {
+  const r = rand(9);
+  return surface(512, 512, (g, w, h) => {
+    g.fillStyle = '#5a3f26'; g.fillRect(0, 0, w, h);
+    const L = 128, W = 32;
+    for (let row = -4; row < 20; row++) {
+      for (let col = -2; col < 12; col++) {
+        const x = col * W * 2 + (row % 2) * 0, y = row * W;
+        for (const dir of [0, 1]) {
+          g.save();
+          g.translate(x + (dir ? W : 0), y + col * W);
+          g.rotate(dir ? -Math.PI / 4 : Math.PI / 4);
+          const v = 70 + Math.floor(r() * 40);
+          g.fillStyle = `rgb(${v + 40},${v + 12},${v - 20})`;
+          g.fillRect(0, 0, L, W - 2);
+          for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(40,20,8,${0.08 + r() * 0.12})`; g.fillRect(0, 3 + r() * (W - 8), L, 1); }
+          g.restore();
+        }
+      }
+    }
+  }, 14, 3);
+}
+function giltTex() {
+  const r = rand(17);
+  return surface(128, 128, (g, w, h) => {
+    g.fillStyle = '#d8b46a'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,240,200' : '80,50,10'},${r() * 0.18})`; g.fillRect(r() * w, r() * h, 2 + r() * 4, 1 + r() * 2); }
+  }, 2, 2);
 }
