@@ -77,7 +77,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .landing { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
 .landing.on { opacity: 1; }
 .landing.on > * { pointer-events: auto; }
-.landing-hint { position: absolute; right: var(--pad); top: 92px; margin: 0; max-width: 26ch; text-align: right; color: var(--muted); font-size: 15px; }
+.landing-hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); margin: 0; width: max-content; max-width: 46ch; text-align: center; color: var(--muted); font-size: 15px; }
 .landing-projects { position: absolute; right: var(--pad); bottom: clamp(28px, 7vh, 72px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .landing-projects button { min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(237, 230, 216, .4); background: rgba(11, 15, 20, .55); backdrop-filter: blur(6px); font-size: 15px; }
 .landing-projects button { display: inline-flex; align-items: center; gap: 10px; }
@@ -167,7 +167,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .hero { right: var(--pad); bottom: 28px; }
   .role { margin-top: 16px; }
   .scroll-cue { margin-top: 18px; }
-  .landing-hint { left: var(--pad); right: var(--pad); top: 70px; text-align: left; max-width: none; }
+  .landing-hint { left: var(--pad); right: var(--pad); top: 70px; bottom: auto; transform: none; width: auto; text-align: left; max-width: none; }
   .landing-projects { left: var(--pad); right: var(--pad); bottom: 70px; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
   .landing-projects button { min-height: 40px; padding: 0 14px; font-size: 14px; }
   .door-link { top: 128px; translate: none; }
@@ -312,9 +312,9 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .lib-foot > div > * { flex: 1; }
   .library[data-view="details"] .open-pill { opacity: 1; }
 }
-.shelf-link { position: absolute; right: var(--pad); top: 178px; min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(237, 230, 216, .4); background: rgba(11, 15, 20, .55); backdrop-filter: blur(6px); font-size: 15px; }
+.shelf-link { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(237, 230, 216, .4); background: rgba(11, 15, 20, .55); backdrop-filter: blur(6px); font-size: 15px; }
 .shelf-link:hover { background: var(--ink); color: var(--bg); }
-@media (max-width: 820px) { .shelf-link { top: 184px; left: var(--pad); right: auto; } }
+@media (max-width: 820px) { .shelf-link { top: 184px; bottom: auto; transform: none; left: var(--pad); right: auto; } }
 
 /* with a mouse, the 3D reels do this job; keep the buttons for keyboard users */
 @media (hover: hover) and (min-width: 821px) {

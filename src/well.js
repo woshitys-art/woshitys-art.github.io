@@ -176,6 +176,16 @@ function startWell() {
   const byProject = projects.map((p) => allSlides.filter((x) => x.project === p.id));
   const mixed = [];
   for (let i = 0; mixed.length < allSlides.length; i++) byProject.forEach((g) => { if (g[i]) mixed.push(g[i]); });
+  // the row of screens above the front wall, seen from the landing: lit with the
+  // slides the front wall is not showing, except the middle one the ceiling cuts off
+  {
+    let k = 6;
+    slots.filter((s) => s.ring === 2).forEach((s) => {
+      const d = Math.abs(Math.atan2(Math.sin(s.a + Math.PI / 2), Math.cos(s.a + Math.PI / 2)));
+      if (d < 0.1 || d > 1.25) return;
+      lit.set(s, mixed[k++ % mixed.length]);
+    });
+  }
   const high = slots.filter((s) => s.ring >= 3);
   for (let copy = 0; copy < 2; copy++) {
     allSlides.forEach((sl) => {
