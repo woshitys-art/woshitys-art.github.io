@@ -182,7 +182,7 @@ function startHall() {
 
   // ---------- camera ----------
   const portrait = () => innerWidth < innerHeight;
-  const walkPose = (th) => ({ th, r: RC, yaw: portrait() ? 0.06 : 0.04, y: 1.66, pitch: -0.04 });
+  const walkPose = (th) => ({ th, r: RC, yaw: portrait() ? -0.16 : -0.2, y: 1.66, pitch: -0.04 });
   function focusPose(s) {
     const d = portrait() ? 4.4 : 3.2;
     return s.wall === 'outer'

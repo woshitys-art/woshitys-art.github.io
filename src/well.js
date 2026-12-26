@@ -106,7 +106,7 @@ function startWell() {
   pool.rotation.x = -Math.PI / 2;
   scene.add(pool);
 
-  const PJ = new Vector3(-0.75, FLOOR, 0.55);   // where the projector stands
+  const PJ = new Vector3(-1.45, FLOOR, 0.8);   // where the projector stands
   pool.position.set(PJ.x, FLOOR + 0.01, PJ.z - 0.3);
   const spot = new SpotLight(0xffa64a, 60, 12, 0.42, 0.6, 1.6);
   spot.position.set(PJ.x - 0.4, FLOOR + 6.5, PJ.z + 2.4);
@@ -247,6 +247,8 @@ function startWell() {
     const m = new Mesh(screenGeo, new MeshBasicMaterial({ map: darkTextures[i % 4], color: BASE, toneMapped: false }));
     place(m, slot, 0.065);
     m.userData = {};
+    m.base = m.position.clone();
+    m.pop = 0;
     scene.add(m);
     return m;
   });
@@ -274,8 +276,8 @@ function startWell() {
   for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) {
     const leg = new Mesh(new BoxGeometry(0.04, 0.76, 0.04), tableMat); leg.position.set(x, 0.38, z); table.add(leg);
   }
-  table.position.set(0.95, FLOOR, 1.0);
-  table.rotation.y = -0.2;
+  table.position.set(-0.45, FLOOR, 1.35);
+  table.rotation.y = 0.12;
   scene.add(table);
   table.updateMatrixWorld(true);
   const tapes = projects.map((p, i) => {
@@ -286,7 +288,17 @@ function startWell() {
     scene.add(t);
     return t;
   });
-  tapes.forEach((t) => { t.lookAt(0, t.position.y, 4.6); t.userData.homeQ = t.quaternion.clone(); });
+  const lean = [[1.05, -0.12], [0.9, -0.08], [0.75, -0.14]];
+  tapes.forEach((t, i) => {
+    t.lookAt(0, t.position.y, 4.6);
+    t.rotateY(lean[i][0]);          // turned away so the edge and both plates show
+    t.rotateX(lean[i][1]);          // leaning back against the rack
+    t.userData.homeQ = t.quaternion.clone();
+  });
+  // a little rack the reels lean on
+  const rack = new Mesh(new BoxGeometry(1.25, 0.05, 0.05), new MeshStandardMaterial({ color: 0x8a6a2c, roughness: 0.5, metalness: 0.5 }));
+  rack.position.set(0, 0.92, -0.14);
+  table.add(rack);
   let loaded = null, tapeFly = null;
   const hint = document.querySelector('.landing-hint');
   const reelButtons = document.querySelectorAll('[data-project]');
@@ -609,6 +621,10 @@ function startWell() {
       proj.beam.material.opacity = flick > 0 ? 0.3 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
       front.forEach((m) => {
         if (flying?.mesh === m) return;
+        // the hovered screen comes forward off the wall
+        m.pop += ((aimAt === m ? 1 : 0) - m.pop) * (1 - Math.exp(-dt / 0.1));
+        m.position.copy(m.base).multiplyScalar(1 - 0.06 * m.pop);
+        m.scale.setScalar(1 + 0.1 * m.pop);
         const hi = !aimAt || aimAt === m;
         m.material.color.setHex(flick > 0 ? DIM : hi ? BASE : DIM);
       });
@@ -739,11 +755,11 @@ function buildTape(color, [big, small]) {
   const r = 0.17;
   const plate = new MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.6 });
   const film = new MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 });
-  for (const z of [-0.022, 0.022]) {
+  for (const z of [-0.04, 0.04]) {
     const d = new Mesh(new CylinderGeometry(r, r, 0.01, 40), plate);
     d.rotation.x = Math.PI / 2; d.position.z = z; t.add(d);
   }
-  const f = new Mesh(new CylinderGeometry(r * 0.78, r * 0.78, 0.036, 40), film);
+  const f = new Mesh(new CylinderGeometry(r * 0.8, r * 0.8, 0.07, 40), film);
   f.rotation.x = Math.PI / 2; t.add(f);
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
@@ -762,8 +778,11 @@ function buildTape(color, [big, small]) {
     tx.needsUpdate = true;
   });
   const label = new Mesh(new CircleGeometry(r * 0.98, 40), new MeshBasicMaterial({ map: tx, toneMapped: false }));
-  label.position.z = 0.0285; t.add(label);
-  const back = label.clone(); back.rotation.y = Math.PI; back.position.z = -0.0285; t.add(back);
+  label.position.z = 0.0455; t.add(label);
+  const back = label.clone(); back.rotation.y = Math.PI; back.position.z = -0.0455; t.add(back);
+  // a strip of film trailing off the reel
+  const tail = new Mesh(new BoxGeometry(0.06, 0.004, 0.26), film);
+  tail.position.set(0, -r * 0.82, 0.0); tail.rotation.y = Math.PI / 2; tail.position.x = 0.12; t.add(tail);
   return t;
 }
 
