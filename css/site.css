@@ -205,7 +205,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .rail-t:hover { color: var(--muted); }
 .library[data-view="details"] .lib-rail, .library[data-view="open"] .lib-rail { opacity: .0; pointer-events: none; }
 
-.lib-row { position: relative; overflow: hidden; perspective: 1700px; perspective-origin: 50% 30%; outline: none; cursor: grab; }
+.lib-row { position: relative; overflow: hidden; perspective: 4200px; perspective-origin: 50% 30%; outline: none; cursor: grab; }
 .lib-row:focus-visible { outline: none; }
 .row-in { position: absolute; left: 0; bottom: 22%; display: flex; align-items: flex-end; gap: 4px; height: calc(var(--H) * 1.2); transform-style: preserve-3d; transition: transform .7s var(--ease); }
 .plank { position: absolute; left: 0; right: 0; bottom: calc(22% - 20px); height: 20px; background: linear-gradient(#4a2e18, #22150b); box-shadow: 0 30px 60px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255,255,255,.08); }
@@ -216,6 +216,9 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   transform-style: preserve-3d; transform: rotateY(90deg); transition: transform .7s var(--ease); }
 .slot:hover .b3 { transform: rotateY(90deg) translateX(0) translateY(-12px); }
 .slot.active .b3 { transform: translateZ(40px) rotateY(-14deg); }
+/* books standing spine-out show only their spine: their covers read as shadow, not as a second book */
+.slot:not(.active) .b3 .front, .slot:not(.active) .b3 .back { background: color-mix(in srgb, var(--c) 22%, #050403); transition: background .5s; }
+.slot:not(.active) .b3 .front > *, .slot:not(.active) .b3 .front::after { visibility: hidden; }
 .slot.active:hover .b3 { transform: translateZ(60px) rotateY(-8deg) translateY(-6px); }
 .library[data-view="details"] .lib-row, .library[data-view="open"] .lib-row,
 .library[data-view="details"] .lib-foot, .library[data-view="open"] .lib-foot { display: none; }
