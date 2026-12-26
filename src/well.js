@@ -320,12 +320,12 @@ function startWell() {
     const m = new Mesh(new BoxGeometry(t, h, 0.26), [col, col, pageMat, pageMat, col, pageMat]);
     m.position.set(cx - t / 2, levels[0] + 0.02 + h / 2, 0.02); shelf.add(m); cx -= t + 0.006;
   } }
-  shelf.position.set(2.2, FLOOR, 0.6);
-  shelf.rotation.y = -0.5;
+  shelf.position.set(1.95, FLOOR, 0.3);
+  shelf.rotation.y = 0.5;          // near end on the left, receding to the right
   scene.add(shelf);
   shelf.updateMatrixWorld(true);
   const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
-  shelfLight.position.set(1.3, FLOOR + 2.0, 2.0);
+  shelfLight.position.set(1.0, FLOOR + 2.1, 2.2);
   scene.add(shelfLight);
   let bookFly = null;
   function pullBook(m) {
@@ -367,13 +367,13 @@ function startWell() {
   const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
   const tapes = projects.map((p, i) => {
     const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id]);
-    const home = new Vector3(-SHW / 2 + 0.26 + i * 0.4, levels[0] + 0.02 + 0.19, 0.03).applyMatrix4(shelf.matrixWorld);
+    const home = new Vector3(-SHW / 2 + 0.3 + i * 0.4, levels[0] + 0.02 + 0.19, 0.1).applyMatrix4(shelf.matrixWorld);
     t.position.copy(home);
     t.userData = { project: p.id, home, homeQ: null };
     scene.add(t);
     return t;
   });
-  const lean = [0.55, 0.4, 0.25];
+  const lean = [-0.45, -0.35, -0.25];
   tapes.forEach((t, i) => {
     t.quaternion.copy(shelf.quaternion);
     t.rotateY(lean[i]);             // turned so the edge and both plates show
@@ -709,8 +709,9 @@ function startWell() {
         if (flying?.mesh === m) return;
         // the hovered screen comes forward off the wall
         m.pop += ((aimAt === m ? 1 : 0) - m.pop) * (1 - Math.exp(-dt / 0.1));
-        m.position.copy(m.base).multiplyScalar(1 - 0.06 * m.pop);
-        m.scale.setScalar(1 + 0.1 * m.pop);
+        // grow in place and lift just off the wall, never move up or down
+        m.position.set(m.base.x * (1 - 0.012 * m.pop), m.base.y, m.base.z * (1 - 0.012 * m.pop));
+        m.scale.setScalar(1 + 0.16 * m.pop);
         const hi = !aimAt || aimAt === m;
         m.material.color.setHex(flick > 0 ? DIM : hi ? BASE : DIM);
       });
