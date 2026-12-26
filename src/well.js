@@ -10,7 +10,7 @@ import {
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, MathUtils, RepeatWrapping, Plane, ShaderChunk,
+  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -21,6 +21,8 @@ import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather
 import { projects, books } from './data.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
+
+const TAPE_R = 0.185;           // radius of a project's film reel
 
 // ---------- plain project list (works with or without the 3D well) ----------
 const list = document.getElementById('project-list');
@@ -641,14 +643,14 @@ function startWell() {
   const REEL_COLORS = { epd: '#f2a33a', wfp: '#3fb6a8', delta: '#7d95ff' };
   const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
   const tapes = projects.map((p, i) => {
-    const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id]);
-    const home = new Vector3(-SHW / 2 + 0.3 + i * 0.4, levels[0] + 0.02 + 0.19, 0.1).applyMatrix4(shelf.matrixWorld);
+    const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id], proj.steel, scene.environment);
+    const home = new Vector3(-SHW / 2 + 0.3 + i * 0.4, levels[0] + 0.02 + 0.194, 0.09).applyMatrix4(shelf.matrixWorld);
     t.position.copy(home);
     Object.assign(t.userData, { project: p.id, home, homeQ: null });
     scene.add(t);
     return t;
   });
-  const lean = [0.3, 0.2, 0.1];
+  const lean = [0.42, 0.36, 0.3];
   tapes.forEach((t, i) => {
     t.quaternion.copy(shelf.quaternion);
     t.rotateY(lean[i]);             // turned so the edge and both plates show
@@ -659,58 +661,157 @@ function startWell() {
   const hint = document.querySelector('.landing-hint');
   const reelButtons = document.querySelectorAll('[data-project]');
 
+  // Changing a reel, start to finish: the motor runs down and the lamp dims, the old reel
+  // slides off, the new one swings in and lines up with the spindle, is pushed home with a
+  // clunk, its leader runs down to the gate, then motor and lamp come up on the new slides.
+  const mount = proj.reels[0];
+  const Q90 = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+  const ON = 1.12;                                // size on the spindle, inside the projector's own scale
+  const HANG = 0.32;                              // how far out it lines up before going on
+  const shelfOut = new Vector3(0, 0, 1).transformDirection(shelf.matrixWorld);
+  const UP = new Vector3(0, 1, 0);
+  // the projector starts with an empty reel on; it waits in whichever shelf space is free
+  const spare = new Object3D();
+  while (mount.children.length) spare.add(mount.children[0]);
+  mount.add(spare);
+  const spindleOut = (v) => v.set(-1, 0, 0).transformDirection(mount.matrixWorld);
+  const spindleQ = (q) => mount.getWorldQuaternion(q).multiply(Q90);
+  const LENS = proj.glass.material.color.clone();
+  const run = { motor: 1, lamp: 1, bump: 0 };
+  const headY = proj.head.position.y;
+  const smooth = (t) => t * t * t * (t * (6 * t - 15) + 10);
+  const clamp01 = (t) => Math.min(1, Math.max(0, t));
+  const c1 = new Vector3(), c2 = new Vector3(), gp = new Vector3(), gq = new Quaternion(), vv = new Vector3(), rollZ = new Quaternion();
+  const Z = new Vector3(0, 0, 1);
+
+  // one curved flight. goal(p, q) is asked again each frame, because the projector may turn.
+  // leave and arrive are the directions of travel at either end; roll is whole turns on the way
+  function launch(o, { goal, size, leave, arrive, dur, delay = 0, roll = 0 }) {
+    if (o.parent !== scene) scene.attach(o);
+    o.userData.fly = { p0: o.position.clone(), q0: o.quaternion.clone(), s0: o.scale.x, goal, size, leave, arrive, roll, t0: performance.now() + delay, dur: reduce ? 1 : dur };
+  }
+  function stepFlight(o, now) {
+    const f = o.userData.fly, k = clamp01((now - f.t0) / f.dur), e = smooth(k), i = 1 - e;
+    f.goal(gp, gq);
+    c1.copy(f.p0).add(f.leave); c2.copy(gp).add(f.arrive);
+    o.position.set(0, 0, 0).addScaledVector(f.p0, i * i * i).addScaledVector(c1, 3 * i * i * e).addScaledVector(c2, 3 * i * e * e).addScaledVector(gp, e * e * e);
+    o.quaternion.slerpQuaternions(f.q0, gq, smooth(clamp01(k * 1.15)));
+    if (f.roll) o.quaternion.multiply(rollZ.setFromAxisAngle(Z, f.roll * Math.PI * 2 * e));
+    o.scale.setScalar(f.s0 + (f.size - f.s0) * e);
+    if (k === 1) o.userData.fly = null;
+    return k === 1;
+  }
+  const toShelf = (home) => (p, q) => { p.copy(home.userData.home); q.copy(home.userData.homeQ); };
+  const intoShelf = () => shelfOut.clone().multiplyScalar(0.5).addScaledVector(UP, 0.12);
+
   function loadTape(tape) {
     if (tapeFly || loaded === tape) return;
-    const mount = proj.reels[0];
     proj.group.updateMatrixWorld(true);
-    const endPos = new Vector3(); mount.getWorldPosition(endPos);
-    const endQ = new Quaternion(); mount.getWorldQuaternion(endQ);
-    endQ.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2));
-    const prev = loaded;
-    if (prev) { scene.attach(prev); flyHome(prev); }
-    if (tape.parent !== scene) scene.attach(tape);
-    tapeFly = { tape, from: tape.position.clone(), fromQ: tape.quaternion.clone(), to: endPos, toQ: endQ, t0: performance.now(), dur: reduce ? 1 : 800, home: false };
+    const out = spindleOut(new Vector3());
+    const offSpindle = out.clone().multiplyScalar(0.55);
+    // the empty reel takes the space this one leaves
+    launch(spare, {
+      goal: (p, q) => { p.copy(tape.userData.home); q.copy(tape.userData.homeQ).multiply(rollZ.copy(Q90).invert()); },
+      size: TAPE_R / 0.2, dur: 1150, delay: loaded ? 0 : 60,
+      leave: loaded ? shelfOut.clone().multiplyScalar(0.4) : offSpindle.clone().addScaledVector(UP, -0.1), arrive: intoShelf(),
+    });
+    if (loaded) {
+      loaded.userData.tail.visible = true;
+      launch(loaded, { goal: toShelf(loaded), size: 1, dur: 1150, leave: offSpindle.clone().addScaledVector(UP, -0.05), arrive: intoShelf(), roll: 1 });
+      loaded = null;
+    }
+    proj.leader.visible = false;
+    // dropped close to the projector it has less far to go; from the shelf it is drawn out first
+    mount.getWorldPosition(gp);
+    const far = clamp01(tape.position.distanceTo(gp) / 3), fromShelf = tape.position.distanceTo(tape.userData.home) < 0.3;
+    launch(tape, {
+      goal: (p, q) => { mount.getWorldPosition(p).addScaledVector(spindleOut(vv), HANG); spindleQ(q); },
+      size: ON * proj.group.scale.x, dur: 520 + 680 * far,
+      leave: fromShelf ? shelfOut.clone().multiplyScalar(0.7).addScaledVector(UP, 0.45) : new Vector3(0, 0.12, 0),
+      arrive: out.clone().multiplyScalar(0.35).addScaledVector(UP, 0.4 * far), roll: fromShelf ? -1 : 0,
+    });
+    tapeFly = { tape, stage: 'fly', t0: 0 };
     hint.textContent = 'Loading the reel…';
   }
   function flyHome(tape) {
-    tape.userData.tail.visible = true;
-    tape.userData.fly = { from: tape.position.clone(), fromQ: tape.quaternion.clone(), t0: performance.now(), dur: reduce ? 1 : 650 };
+    launch(tape, { goal: toShelf(tape), size: 1, dur: 800, leave: new Vector3(0, 0.1, 0), arrive: intoShelf() });
   }
+
+  let tapeT = 0;
   function stepTapes(now) {
-    tapes.forEach((t) => {
-      const f = t.userData.fly;
-      if (!f) return;
-      const k = Math.min(1, (now - f.t0) / f.dur), e = easeInOut(k);
-      t.position.lerpVectors(f.from, t.userData.home, e);
-      t.position.y += Math.sin(k * Math.PI) * 0.25;
-      t.quaternion.slerpQuaternions(f.fromQ, t.userData.homeQ, e);
-      if (k === 1) t.userData.fly = null;
-    });
-    if (!tapeFly) return;
+    const dt = Math.min(0.05, (now - tapeT) / 1000); tapeT = now;
     const f = tapeFly;
-    const k = Math.min(1, (now - f.t0) / f.dur), e = easeInOut(k);
-    f.tape.position.lerpVectors(f.from, f.to, e);
-    f.tape.position.y += Math.sin(k * Math.PI) * 0.45;
-    f.tape.quaternion.slerpQuaternions(f.fromQ, f.toQ, e);
-    if (k === 1) {
-      tapeFly = null;
-      const mount = proj.reels[0];
-      mount.children.forEach((c) => { c.visible = false; });
+    if (spare.userData.fly) stepFlight(spare, now);
+    tapes.forEach((t) => {
+      if (t.userData.fly) {
+        if (stepFlight(t, now) && f?.tape === t) { f.stage = 'seat'; f.t0 = now; }
+        return;
+      }
+      if (t === loaded || f?.tape === t) return;
+      if (drag?.tape === t) { if (drag.moved) carry(t, dt); return; }
+      // on the shelf: the one under the mouse slides forward and turns to show its label
+      const u = t.userData, want = hover === t ? 1 : 0;
+      u.out = (u.out || 0) + (want - (u.out || 0)) * (1 - Math.exp(-dt / 0.11));
+      if (Math.abs(u.out - want) < 0.001) u.out = want;
+      t.position.copy(u.home).addScaledVector(shelfOut, 0.11 * u.out);
+      t.quaternion.copy(u.homeQ).multiply(rollZ.setFromAxisAngle(Z, -0.22 * u.out));
+    });
+
+    // motor, lamp and the knock of the reel going home
+    const busy = !!f;
+    run.motor += ((busy ? 0 : 1) - run.motor) * (1 - Math.exp(-dt / (busy ? 0.16 : 0.5)));
+    run.lamp += ((busy ? 0.12 : 1) - run.lamp) * (1 - Math.exp(-dt / (busy ? 0.2 : 0.28)));
+    run.bump = Math.max(0, run.bump - dt);
+    const b = 0.45 - run.bump;
+    proj.head.position.y = headY - (run.bump > 0 ? 0.012 * Math.exp(-b * 11) * Math.cos(b * 46) : 0);
+    if (!f || f.stage === 'fly') return;
+
+    const p = projects.find((x) => x.id === f.tape.userData.project);
+    if (f.stage === 'seat') {
+      // a short wait in line with the spindle, then one firm push
+      const k = reduce ? 1 : clamp01((now - f.t0 - 70) / 260), e = k * k * (2.2 - 1.2 * k);
+      mount.getWorldPosition(f.tape.position).addScaledVector(spindleOut(vv), HANG * (1 - e));
+      spindleQ(f.tape.quaternion);
+      if (k < 1) return;
       mount.attach(f.tape);
-      f.tape.userData.tail.visible = false;      // the loose end is threaded now
-      f.tape.position.set(0, 0, 0);
-      f.tape.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
-      f.tape.scale.setScalar(1.12);
-      loaded = f.tape;
-      const p = projects.find((x) => x.id === f.tape.userData.project);
-      showOnFront(p.slides.map((sl, i) => ({ project: p.id, slide: i, src: sl.src })));
-      flick = 0.35;
-      hint.textContent = `Now playing: ${p.name}. Click a screen to read it.`;
-      reelButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.project === p.id)));
+      f.tape.position.set(0, 0, 0); f.tape.quaternion.copy(Q90); f.tape.scale.setScalar(ON);
+      f.tape.userData.tail.visible = false;       // the loose end becomes the leader
+      if (!reduce) run.bump = 0.45;
+      const L = proj.leader;
+      L.material.color.set(REEL_COLORS[p.id]);
+      L.geometry.setDrawRange(0, 0); L.visible = true;
+      f.stage = 'thread'; f.t0 = now;
+      return;
     }
+    // the leader runs down to the gate while the reel pays out a third of a turn
+    const k = reduce ? 1 : clamp01((now - f.t0 - 120) / 420), e = smooth(k);
+    const L = proj.leader.geometry, all = L.index.count;
+    L.setDrawRange(0, Math.floor((all * e) / 36) * 36);
+    mount.rotation.x -= (e - (f.paid || 0)) * 2.1; f.paid = e;
+    if (k < 1) return;
+    tapeFly = null;
+    loaded = f.tape;
+    showOnFront(p.slides.map((sl, i) => ({ project: p.id, slide: i, src: sl.src })));
+    if (!reduce) flick = 0.28;
+    hint.textContent = `Now playing: ${p.name}. Click a screen to read it.`;
+    reelButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.project === p.id)));
   }
-  function unloadMount() {
-    proj.reels[0].children.forEach((c) => { c.visible = true; });
+  // in the hand: it trails the mouse a little, tips with the movement, and lines itself up
+  // with the spindle as it gets near
+  function carry(t, dt) {
+    const k = 1 - Math.exp(-dt / 0.055);
+    vv.copy(drag.at).sub(t.position);
+    t.position.addScaledVector(vv, k);
+    drag.near = (drag.near || 0) + ((nearSpindle(drag.at) < 220 ? 1 : 0) - (drag.near || 0)) * (1 - Math.exp(-dt / 0.13));
+    spindleQ(gq);
+    gq.slerpQuaternions(t.userData.homeQ, gq, smooth(drag.near) * 0.85);
+    gq.multiply(rollZ.setFromAxisAngle(Z, MathUtils.clamp(-vv.dot(shelfOut) * 0.8, -0.5, 0.5)));
+    t.quaternion.slerp(gq, 1 - Math.exp(-dt / 0.09));
+  }
+  // distance on screen, in pixels, from a point to the spindle
+  function nearSpindle(at) {
+    const a = mount.getWorldPosition(new Vector3()).project(camera), b = at.clone().project(camera);
+    return Math.hypot((a.x - b.x) * innerWidth / 2, (a.y - b.y) * innerHeight / 2);
   }
 
   // thin light strips every fourth ring give the fall a sense of speed
@@ -887,7 +988,7 @@ function startWell() {
         const r = canvas.getBoundingClientRect();
         ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         ray.setFromCamera(ndc, camera);
-        if (ray.ray.intersectPlane(dragPlane, hitPoint)) drag.tape.position.copy(hitPoint);
+        if (ray.ray.intersectPlane(dragPlane, hitPoint)) drag.at.copy(hitPoint);
       }
       return;
     }
@@ -908,7 +1009,7 @@ function startWell() {
     if (flying || override || tapeFly) return;
     const hit = pick(e.clientX, e.clientY);
     if (hit && tapes.includes(hit) && hit !== loaded) {
-      drag = { tape: hit, x: e.clientX, y: e.clientY, moved: false };
+      drag = { tape: hit, x: e.clientX, y: e.clientY, moved: false, at: hit.position.clone() };
       const n = new Vector3(); camera.getWorldDirection(n);
       dragPlane.setFromNormalAndCoplanarPoint(n.negate(), hit.position);
       hit.userData.fly = null;
@@ -922,10 +1023,7 @@ function startWell() {
       const d = drag; drag = null; down = null;
       canvas.style.cursor = '';
       if (!d.moved) { loadTape(d.tape); return; }
-      const mount = new Vector3(); proj.reels[0].getWorldPosition(mount);
-      const a = mount.clone().project(camera), b = d.tape.position.clone().project(camera);
-      const px = Math.hypot((a.x - b.x) * innerWidth / 2, (a.y - b.y) * innerHeight / 2);
-      if (px < 220) loadTape(d.tape); else flyHome(d.tape);
+      if (nearSpindle(d.at) < 220) loadTape(d.tape); else flyHome(d.tape);
       return;
     }
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) { down = null; return; }
@@ -1031,7 +1129,7 @@ function startWell() {
       darkTextures.forEach((t, k) => { t.offset.y = (t.offset.y + dt * s * (0.8 + k * 0.15)) % 1; });
       // projector: reels turn faster as you fall, LEDs blink
       const spin = 1.4 + speed * 40 + (loaded ? 2 : 0);
-      proj.reels.forEach((r) => { r.rotation.x -= dt * spin; });
+      proj.reels.forEach((r) => { r.rotation.x -= dt * spin * run.motor; });
       beat++;
       const tt = now / 1000;
       proj.leds[0].material.color.setHex(Math.sin(tt * 3.1) > 0 ? 0xff3b30 : 0x3a0b08);
@@ -1056,8 +1154,9 @@ function startWell() {
       beam.set(_from, beamNow.corners, 1.14 - 0.09 * focus);
       beam.uniforms.uSoft.value[1] = 0.24 - 0.09 * focus;      // broad light feathers out, a slide gets a clean edge
       // the lamp breathes with the shutter: small and quick, so it is felt more than seen
-      const lamp = flick > 0 ? 0.35 + Math.random() * 0.4
+      const shutter = flick > 0 ? 0.35 + Math.random() * 0.4
         : reduce ? 1 : 1 - 0.035 * (0.5 + 0.5 * Math.sin(proj.reels[0].rotation.x * 5)) - 0.03 * (0.5 + 0.5 * Math.sin(tt * 23.1) * Math.sin(tt * 7.7));
+      const lamp = shutter * run.lamp;
       // a narrow beam is a brighter one: aimed at a single slide the light visibly reaches it
       focus += ((aimAt ? 1 : 0) - focus) * kk;
       beam.uniforms.uPower.value = BEAM * lamp * (0.72 + 0.98 * focus);
@@ -1065,10 +1164,11 @@ function startWell() {
       bounce.intensity = BOUNCE * lamp;
       bounce.position.lerp(broad.glow, kk);
       floorU.uGlow.value = lamp;
-      halo.position.copy(_from); halo.material.opacity = 1; halo.scale.setScalar(0.62 * (0.94 + 0.06 * lamp));
+      halo.position.copy(_from); halo.material.opacity = run.lamp;
+      proj.glass.material.color.copy(LENS).multiplyScalar(0.15 + 0.85 * run.lamp); halo.scale.setScalar(0.62 * (0.94 + 0.06 * lamp));
       beam.uniforms.uTime.value = moonbeam.uniforms.uTime.value = tt % 10000;
       // shadows are redrawn only when something that casts them has moved
-      const moving = tapeFly || drag || flick > 0 || tapes.some((t) => t.userData.fly);
+      const moving = tapeFly || drag || flick > 0 || run.bump > 0 || spare.userData.fly || tapes.some((t) => t.userData.fly || (t.userData.out > 0 && t.userData.out < 1));
       if (moving) shelfSpot.shadow.needsUpdate = true;
       if (moving || turned || (finish.level === 0 && pShown > 0.6 && beat % 2 === 0)) spot.shadow.needsUpdate = true;
       front.forEach((m) => {
@@ -1081,6 +1181,7 @@ function startWell() {
         const hi = !aimAt || aimAt === m;
         m.material.color.setHex(flick > 0 ? DIM : hi ? BASE : DIM);
         if (hi && m.userData.src) m.material.color.lerp(HOT, m.pop);     // the chosen slide glows
+        if (m.userData.src) m.material.color.multiplyScalar(0.3 + 0.7 * run.lamp);
       });
       stepTapes(now);
       stepBook(now);
@@ -1312,14 +1413,20 @@ function buildProjector(base, texSize, env) {
     const hub = add(reel, new CylinderGeometry(0.03, 0.03, 0.06, 16), dark, 0, 0, 0); hub.rotation.z = Math.PI / 2;
     reels.push(reel);
   }
+  let leader;
   // film from each reel down to sprocket rollers at the gate
   const rollers = [[-0.07, bodyH + 0.02, 0.08], [-0.07, bodyH + 0.02, -0.1]];
   rollers.forEach(([x, y, z]) => { const c = add(head, new CylinderGeometry(0.022, 0.022, 0.04, 16), chrome, x, y, z); c.rotation.z = Math.PI / 2; });
   [[0.17, 0.2, 0], [-0.2, 0.22, 1]].forEach(([z, r, k]) => {
     const cy = bodyH + 0.24 + r - 0.12;
-    const pts = [new Vector3(-0.07, cy - r * 0.74, z + (k ? 0.04 : -0.04)), new Vector3(-0.07, (cy + rollers[k][1]) / 2, (z + rollers[k][2]) / 2), new Vector3(...rollers[k]).add(new Vector3(0, 0.022, 0))];
-    const tube = add(head, new TubeGeometry(new CatmullRomCurve3(pts), 16, 0.004, 4), filmMat, 0, 0, 0);
+    const pts = [new Vector3(0, cy - r * 0.74, z + (k ? 0.04 : -0.04)), new Vector3(0, (cy + rollers[k][1]) / 2, (z + rollers[k][2]) / 2), new Vector3(0, rollers[k][1] + 0.022, rollers[k][2])];
+    const tube = add(head, new TubeGeometry(new CatmullRomCurve3(pts), 16, 0.004, 4), filmMat, -0.07, 0, 0);
     tube.scale.x = 2.5;
+    if (!k) {
+      // the coloured leader that is drawn through when a project's reel goes on
+      leader = add(head, new TubeGeometry(new CatmullRomCurve3(pts), 40, 0.0052, 6), new MeshStandardMaterial({ roughness: 0.35, metalness: 0.1 }), -0.07, 0, 0);
+      leader.scale.x = 2.7; leader.visible = false;
+    }
   });
 
   // power cord to the floor
@@ -1346,7 +1453,7 @@ function buildProjector(base, texSize, env) {
   }
   // the projector is some 150 small parts; bake them so it draws in a handful of calls
   reels.forEach((r) => bake(r));
-  bake(head, new Set([...reels, ...leds, ...levels, glass, glow]));
+  bake(head, new Set([...reels, ...leds, ...levels, glass, glow, leader]));
   bake(group, new Set([head]));
   group.traverse((o) => { if (o.isMesh && o !== glass && o !== glow) { o.castShadow = true; o.receiveShadow = true; } });
 
@@ -1360,7 +1467,7 @@ function buildProjector(base, texSize, env) {
   under.rotation.x = -Math.PI / 2; under.position.y = 0.005; under.renderOrder = -1;
   group.add(under);
   const lensY = (plateY + 0.015 + bodyH * 0.55) * 1.15;
-  return { group, head, glass, reels, leds, levels, lensY };
+  return { group, head, glass, reels, leds, levels, lensY, leader, steel: st };
 }
 
 const _from = new Vector3(), _ctr = new Vector3();
@@ -1402,13 +1509,13 @@ function badgeTex() {
   });
 }
 // a reel plate with five windows cut out of it
-function reelPlate(r) {
+function reelPlate(r, inner = 0.3) {
   const sh = new Shape(); sh.absarc(0, 0, r, 0, Math.PI * 2, false);
   for (let i = 0; i < 5; i++) {
     const a0 = (i / 5) * Math.PI * 2 + 0.18, a1 = a0 + (Math.PI * 2) / 5 - 0.36;
     const hole = new Path();
     hole.absarc(0, 0, r * 0.86, a0, a1, false);
-    hole.absarc(0, 0, r * 0.3, a1, a0, true);
+    hole.absarc(0, 0, r * inner, a1, a0, true);
     sh.holes.push(hole);
   }
   const g = new ExtrudeGeometry(sh, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 40 });
@@ -1416,39 +1523,73 @@ function reelPlate(r) {
   return g;
 }
 
-function buildTape(color, [big, small]) {
-  const t = new Object3D();
-  const r = 0.17;
-  const plate = new MeshStandardMaterial({ color: 0x3a3e43, roughness: 0.42, metalness: 0.85 });
-  const film = new MeshStandardMaterial({ color: 0x2b1d12, roughness: 0.38, metalness: 0.1 });
-  for (const z of [-0.04, 0.04]) {
-    const d = new Mesh(new CylinderGeometry(r, r, 0.01, 40), plate);
-    d.rotation.x = Math.PI / 2; d.position.z = z; t.add(d);
+// a project's film reel: the same five-window steel plates as the projector, an enamelled rim
+// in the project's colour, film wound turn on turn, and a printed label round the spindle hole
+function buildTape(color, [big, small], st, env) {
+  const t = new Object3D(), r = TAPE_R, half = 0.042;
+  const worn = (o) => new MeshStandardMaterial({ map: st.map, roughnessMap: st.surf, envMap: env, envMapIntensity: 1.5, ...o });
+  const plate = worn({ color: 0xb4bac0, roughness: 0.62, metalness: 0.68 });
+  const chrome = worn({ color: 0xa9adb2, roughness: 0.5, metalness: 1 });
+  const enamel = new MeshStandardMaterial({ color: new Color(color).multiplyScalar(0.8), roughness: 0.3, metalness: 0.25, envMap: env, envMapIntensity: 1.2, emissive: color, emissiveIntensity: 0.07 });
+  const film = new MeshStandardMaterial({ color: 0x6b4526, roughness: 0.36, metalness: 0.2, envMap: env, side: DoubleSide });
+  const dark = new MeshStandardMaterial({ color: 0x08090a, roughness: 0.8 });
+  const add = (geo, mat, x, y, z, flat = false) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); if (flat) m.rotation.x = Math.PI / 2; t.add(m); return m; };
+
+  // the wound film: a stepped side, so each turn catches its own line of light
+  const pack = [], turns = 13, inner = r * 0.3, outer = r * 0.8;
+  for (let k = 0; k <= turns * 2; k++) pack.push(new Vector2(inner + ((outer - inner) * k) / (turns * 2), half - 0.009 - (k % 2) * 0.0022));
+  const edge = pack.map((p) => new Vector2(p.x, -p.y)).reverse();
+  add(new LatheGeometry([...edge, ...pack, edge[0]], 56), film, 0, 0, 0, true);
+
+  const face = reelPlate(r, 0.64);
+  for (const s of [-1, 1]) {
+    add(face, plate, 0, 0, s * half);
+    add(new TorusGeometry(r, 0.0078, 10, 72), enamel, 0, 0, s * half);
+    add(new CylinderGeometry(r * 0.645, r * 0.665, 0.006, 56), chrome, 0, 0, s * (half + 0.006), true);
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;                    // a rivet on each spoke
+      add(new SphereGeometry(0.0058, 10, 6), chrome, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9, s * (half + 0.004));
+    }
+    add(new TorusGeometry(0.0165, 0.0042, 8, 28), chrome, 0, 0, s * (half + 0.0105));
+    add(new CircleGeometry(0.0155, 24), dark, 0, 0, s * (half + 0.0112)).rotation.y = s < 0 ? Math.PI : 0;
   }
-  const f = new Mesh(new CylinderGeometry(r * 0.8, r * 0.8, 0.07, 40), film);
-  f.rotation.x = Math.PI / 2; t.add(f);
+
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = color; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#0b0f14'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#ede6d8'; g.textAlign = 'center';
-  g.font = '800 64px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 130);
-  g.font = '500 24px "Plex", sans-serif'; g.fillStyle = color; g.fillText(small, 128, 168);
-  g.fillStyle = '#c9c4ba'; g.beginPath(); g.arc(128, 64, 11, 0, Math.PI * 2); g.fill();
-  const tx = new CanvasTexture(c); tx.colorSpace = SRGBColorSpace;
-  document.fonts?.ready.then(() => {
-    g.fillStyle = '#0b0f14'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ede6d8'; g.font = '800 64px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 130);
-    g.font = '500 24px "Plex", sans-serif'; g.fillStyle = color; g.fillText(small, 128, 168);
-    g.fillStyle = '#c9c4ba'; g.beginPath(); g.arc(128, 64, 11, 0, Math.PI * 2); g.fill();
+  const tx = new CanvasTexture(c); tx.colorSpace = SRGBColorSpace; tx.anisotropy = 8;
+  const print = () => {
+    g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#0d1116'; g.beginPath(); g.arc(128, 128, 119, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = color; g.globalAlpha = 0.5; g.lineWidth = 2; g.beginPath(); g.arc(128, 128, 107, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+    g.textAlign = 'center';
+    g.fillStyle = '#ede6d8'; g.font = '800 72px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 99);
+    g.fillStyle = color; g.font = '600 29px "Plex", sans-serif';
+    small.split(' ').forEach((w, k) => g.fillText(w, 128, 177 + k * 29));
     tx.needsUpdate = true;
+  };
+  print(); document.fonts?.ready.then(print);
+  const label = new MeshStandardMaterial({ map: tx, roughness: 0.55, metalness: 0.1, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.16 });
+  for (const s of [-1, 1]) add(new CircleGeometry(r * 0.63, 56), label, 0, 0, s * (half + 0.0094)).rotation.y = s < 0 ? Math.PI : 0;
+  bake(t);
+
+  // the loose end: a strip with sprocket holes that leaves the pack and curls on the shelf
+  const curl = new CatmullRomCurve3([[-0.02, -0.146], [0.05, -0.155], [0.12, -0.166], [0.19, -0.172], [0.235, -0.15], [0.225, -0.118], [0.2, -0.122]].map(([x, y]) => new Vector3(x, y, 0)));
+  const N = 40, wide = 0.056, pos = [], uv = [], idx = [];
+  curl.getSpacedPoints(N).forEach((p, k) => {
+    pos.push(p.x, p.y, -wide / 2, p.x, p.y, wide / 2); uv.push(k / 2, 0, k / 2, 1);
+    if (k < N) idx.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
   });
-  const label = new Mesh(new CircleGeometry(r * 0.98, 40), new MeshStandardMaterial({ map: tx, roughness: 0.5, metalness: 0.15, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.16 }));
-  label.position.z = 0.0455; t.add(label);
-  const back = label.clone(); back.rotation.y = Math.PI; back.position.z = -0.0455; t.add(back);
-  // a strip of film trailing off the reel
-  const tail = new Mesh(new BoxGeometry(0.06, 0.004, 0.26), film);
-  tail.position.set(0, -r * 0.82, 0.0); tail.rotation.y = Math.PI / 2; tail.position.x = 0.12; t.add(tail);
+  const strip = new BufferGeometry();
+  strip.setAttribute('position', new Float32BufferAttribute(pos, 3)); strip.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  strip.setIndex(idx); strip.computeVertexNormals();
+  const holes = canvasTex(32, 128, (h) => {
+    h.fillStyle = '#fff'; h.fillRect(0, 0, 32, 128); h.fillStyle = '#000';
+    h.fillRect(9, 8, 14, 14); h.fillRect(9, 106, 14, 14);
+  });
+  holes.wrapS = RepeatWrapping;
+  const tail = new Mesh(strip, new MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.3, metalness: 0.2, envMap: env, side: DoubleSide, alphaMap: holes, alphaTest: 0.5 }));
+  t.add(tail);
+  t.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   t.userData.tail = tail;
   return t;
 }
