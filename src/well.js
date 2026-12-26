@@ -784,7 +784,27 @@ function startWell() {
     intro = { t0: performance.now() };
     document.documentElement.classList.add('falling');
   }
+  // and the way back: the same path in reverse, quicker, ending on the opening page
+  let rise = null;                // { t0, from } while climbing
+  const RISE_MS = 2400;
+  function startRise() {
+    if (rise || override || pTarget === 0) return;
+    intro = null;
+    rise = { t0: performance.now(), from: pTarget };
+    if (reduce) { rise.t0 -= RISE_MS; pShown = 0; }
+  }
+  document.querySelector('[data-rise]').addEventListener('click', startRise);
+  // the name in the corner means the opening page too
+  document.querySelector('.brand').addEventListener('click', startRise);
   function readScroll() {
+    if (rise) {
+      const t = Math.min(1, (performance.now() - rise.t0) / RISE_MS);
+      pTarget = rise.from * (1 - easeInOut(t));
+      if (t === 1) {
+        rise = null; pTarget = 0;
+        document.documentElement.classList.remove('falling');
+      }
+    }
     if (intro) pTarget = Math.min(1, (performance.now() - intro.t0) / FALL_MS);
   }
   document.querySelector('[data-start]')?.addEventListener('click', startFall);
