@@ -321,7 +321,7 @@ function startWell() {
     m.position.set(cx - t / 2, levels[0] + 0.02 + h / 2, 0.02); shelf.add(m); cx -= t + 0.006;
   } }
   shelf.position.set(2.25, FLOOR, 0.5);
-  shelf.rotation.y = -0.55;        // front faces left, toward the projector
+  shelf.rotation.y = -1.05;        // front faces left, toward the projector
   scene.add(shelf);
   shelf.updateMatrixWorld(true);
   const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
@@ -373,7 +373,7 @@ function startWell() {
     scene.add(t);
     return t;
   });
-  const lean = [0.45, 0.35, 0.25];
+  const lean = [0.3, 0.2, 0.1];
   tapes.forEach((t, i) => {
     t.quaternion.copy(shelf.quaternion);
     t.rotateY(lean[i]);             // turned so the edge and both plates show
