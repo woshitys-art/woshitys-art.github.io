@@ -8,7 +8,7 @@ const part = new Intl.DateTimeFormat('en-GB', {
 });
 export function singaporeNow(date = new Date()) {
   const p = Object.fromEntries(part.formatToParts(date).map((x) => [x.type, x.value]));
-  return [`${p.day}/${p.month}/${p.year}`, p.weekday.toUpperCase(), `${p.hour}${p.minute}`];
+  return [`${p.day}/${p.month}/${p.year}`, p.weekday.toUpperCase(), `${p.hour}:${p.minute}`];
 }
 
 const W = 512, H = 288;
