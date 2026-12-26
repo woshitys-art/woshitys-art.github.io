@@ -50,4 +50,6 @@ npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js --al
 npx esbuild src/edit.js --bundle --format=esm --minify --outfile=js/edit.js
 ```
 
+Then run `node src/stamp.mjs`, also after changing a file in `css/`, so that browsers fetch the new files.
+
 Artwork and slide images are copyrighted by their creators and are not licensed for reuse.
