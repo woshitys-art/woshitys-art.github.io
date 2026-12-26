@@ -77,10 +77,13 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .landing { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
 .landing.on { opacity: 1; }
 .landing.on > * { pointer-events: auto; }
-.landing-hint { position: absolute; right: var(--pad); top: 92px; margin: 0; max-width: 22ch; text-align: right; color: var(--muted); font-size: 15px; }
+.landing-hint { position: absolute; right: var(--pad); top: 92px; margin: 0; max-width: 26ch; text-align: right; color: var(--muted); font-size: 15px; }
 .landing-projects { position: absolute; right: var(--pad); bottom: clamp(28px, 7vh, 72px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .landing-projects button { min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(237, 230, 216, .4); background: rgba(11, 15, 20, .55); backdrop-filter: blur(6px); font-size: 15px; }
+.landing-projects button { display: inline-flex; align-items: center; gap: 10px; }
+.landing-projects button i { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--c); background: #0b0f14; flex: none; }
 .landing-projects button:hover { background: var(--ink); color: var(--bg); }
+.landing-projects button[aria-pressed="true"] { border-color: var(--amber); background: rgba(242, 163, 58, .18); }
 .door-link { position: absolute; left: var(--pad); top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 20px 0 14px; border-radius: 99px; background: rgba(11, 15, 20, .6); border: 1px solid rgba(132, 168, 255, .55); color: #dfe8ff; text-decoration: none; font-weight: 500; backdrop-filter: blur(6px); }
 .door-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .door-link:hover { background: #dfe8ff; color: #0f1a33; }

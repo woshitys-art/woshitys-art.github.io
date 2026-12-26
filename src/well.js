@@ -9,7 +9,7 @@ import {
   SphereGeometry, TorusGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3,
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
-  AdditiveBlending, BackSide, DoubleSide, MathUtils, RepeatWrapping,
+  AdditiveBlending, BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane,
 } from 'three';
 import { projects } from './data.js';
 import { openProject } from './viewer.js';
@@ -106,7 +106,7 @@ function startWell() {
   pool.rotation.x = -Math.PI / 2;
   scene.add(pool);
 
-  const PJ = new Vector3(0.5, FLOOR, 0.5);   // where the projector stands
+  const PJ = new Vector3(-0.75, FLOOR, 0.55);   // where the projector stands
   pool.position.set(PJ.x, FLOOR + 0.01, PJ.z - 0.3);
   const spot = new SpotLight(0xffa64a, 60, 12, 0.42, 0.6, 1.6);
   spot.position.set(PJ.x - 0.4, FLOOR + 6.5, PJ.z + 2.4);
@@ -174,8 +174,6 @@ function startWell() {
   const byProject = projects.map((p) => allSlides.filter((x) => x.project === p.id));
   const mixed = [];
   for (let i = 0; mixed.length < allSlides.length; i++) byProject.forEach((g) => { if (g[i]) mixed.push(g[i]); });
-  const projSlot = lowSorted[0];            // the screen the projector lights
-  mixed.forEach((sl, i) => lit.set(lowSorted[i + 1], sl));
   const high = slots.filter((s) => s.ring >= 3);
   for (let copy = 0; copy < 2; copy++) {
     allSlides.forEach((sl) => {
@@ -206,7 +204,7 @@ function startWell() {
   // dark monitors: faint page wireframes that scroll, four variants
   const darkTextures = [];
   const darkGroups = [[], [], [], []];
-  slots.forEach((s) => { if (!lit.has(s) && s !== projSlot) darkGroups[Math.floor(rnd() * 4)].push(s); });
+  slots.forEach((s) => { if (!lit.has(s) && s.ring >= 2) darkGroups[Math.floor(rnd() * 4)].push(s); });
   darkGroups.forEach((group, k) => {
     const tex = gradientTex(256, 512, (g, w, h) => paintWireframe(g, w, h, mulberry(31 + k)));
     tex.wrapT = RepeatWrapping;
@@ -239,22 +237,111 @@ function startWell() {
     litMeshes.push(m);
   }
 
-  // ---------- the projection screen and the film projector ----------
-  const projTex = (src) => {
-    if (!texCache.has(src)) {
-      const t = loader.load(src); t.colorSpace = SRGBColorSpace; texCache.set(src, t);
-    }
+  // ---------- the front wall: the screens the projector plays on ----------
+  const getTex = (src) => {
+    if (!texCache.has(src)) { const t = loader.load(src); t.colorSpace = SRGBColorSpace; texCache.set(src, t); }
     return texCache.get(src);
   };
-  const projMesh = new Mesh(screenGeo, new MeshBasicMaterial({ map: projTex(mixed[0].src), toneMapped: false }));
-  place(projMesh, projSlot, 0.07);
-  projMesh.scale.setScalar(1.12);
-  projMesh.userData = mixed[0];
-  scene.add(projMesh);
-  litMeshes.push(projMesh);
-  const proj = buildProjector(PJ, projMesh.position);
+  const BASE = 0xe6e2da, DIM = 0x9a968e;
+  const front = lowSorted.map((slot, i) => {
+    const m = new Mesh(screenGeo, new MeshBasicMaterial({ map: darkTextures[i % 4], color: BASE, toneMapped: false }));
+    place(m, slot, 0.065);
+    m.userData = {};
+    scene.add(m);
+    return m;
+  });
+  function showOnFront(list) {
+    front.forEach((m, i) => {
+      const sl = list[i];
+      m.material.map = sl ? getTex(sl.src) : darkTextures[i % 4];
+      m.userData = sl || {};
+    });
+  }
+  showOnFront(mixed);
+
+  // ---------- the film projector and its reels ----------
+  const proj = buildProjector(PJ);
   scene.add(proj.group, proj.beam);
-  let projIndex = 0, projNext = 3.2, projFlick = 0;
+  const broad = { target: new Vector3(0, FLOOR + 2.4, -R + 0.1), w: 3.6, h: 1.55 };
+  const beamNow = { target: broad.target.clone(), w: broad.w, h: broad.h };
+  let flick = 0;
+
+  const REEL_COLORS = { epd: '#f2a33a', wfp: '#3fb6a8', delta: '#7d95ff' };
+  const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
+  const table = new Object3D();
+  const tableMat = new MeshStandardMaterial({ color: 0x2a2118, roughness: 0.7 });
+  const top = new Mesh(new BoxGeometry(1.3, 0.04, 0.5), tableMat); top.position.y = 0.76; table.add(top);
+  for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) {
+    const leg = new Mesh(new BoxGeometry(0.04, 0.76, 0.04), tableMat); leg.position.set(x, 0.38, z); table.add(leg);
+  }
+  table.position.set(0.95, FLOOR, 1.0);
+  table.rotation.y = -0.2;
+  scene.add(table);
+  table.updateMatrixWorld(true);
+  const tapes = projects.map((p, i) => {
+    const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id]);
+    const home = new Vector3(-0.42 + i * 0.42, 0.78 + 0.19, 0).applyMatrix4(table.matrixWorld);
+    t.position.copy(home);
+    t.userData = { project: p.id, home, homeQ: null };
+    scene.add(t);
+    return t;
+  });
+  tapes.forEach((t) => { t.lookAt(0, t.position.y, 4.6); t.userData.homeQ = t.quaternion.clone(); });
+  let loaded = null, tapeFly = null;
+  const hint = document.querySelector('.landing-hint');
+  const reelButtons = document.querySelectorAll('[data-project]');
+
+  function loadTape(tape) {
+    if (tapeFly || loaded === tape) return;
+    const mount = proj.reels[0];
+    proj.group.updateMatrixWorld(true);
+    const endPos = new Vector3(); mount.getWorldPosition(endPos);
+    const endQ = new Quaternion(); mount.getWorldQuaternion(endQ);
+    endQ.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2));
+    const prev = loaded;
+    if (prev) { scene.attach(prev); flyHome(prev); }
+    if (tape.parent !== scene) scene.attach(tape);
+    tapeFly = { tape, from: tape.position.clone(), fromQ: tape.quaternion.clone(), to: endPos, toQ: endQ, t0: performance.now(), dur: reduce ? 1 : 800, home: false };
+    hint.textContent = 'Loading the reel…';
+  }
+  function flyHome(tape) {
+    tape.userData.fly = { from: tape.position.clone(), fromQ: tape.quaternion.clone(), t0: performance.now(), dur: reduce ? 1 : 650 };
+  }
+  function stepTapes(now) {
+    tapes.forEach((t) => {
+      const f = t.userData.fly;
+      if (!f) return;
+      const k = Math.min(1, (now - f.t0) / f.dur), e = easeInOut(k);
+      t.position.lerpVectors(f.from, t.userData.home, e);
+      t.position.y += Math.sin(k * Math.PI) * 0.25;
+      t.quaternion.slerpQuaternions(f.fromQ, t.userData.homeQ, e);
+      if (k === 1) t.userData.fly = null;
+    });
+    if (!tapeFly) return;
+    const f = tapeFly;
+    const k = Math.min(1, (now - f.t0) / f.dur), e = easeInOut(k);
+    f.tape.position.lerpVectors(f.from, f.to, e);
+    f.tape.position.y += Math.sin(k * Math.PI) * 0.45;
+    f.tape.quaternion.slerpQuaternions(f.fromQ, f.toQ, e);
+    if (k === 1) {
+      tapeFly = null;
+      const mount = proj.reels[0];
+      mount.children.forEach((c) => { c.visible = false; });
+      mount.attach(f.tape);
+      f.tape.position.set(0, 0, 0);
+      f.tape.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+      f.tape.scale.setScalar(1.12);
+      loaded = f.tape;
+      const p = projects.find((x) => x.id === f.tape.userData.project);
+      showOnFront(p.slides.map((sl, i) => ({ project: p.id, slide: i, src: sl.src })));
+      flick = 0.35;
+      hint.textContent = `Now playing: ${p.name}. Click a screen to read it.`;
+      reelButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.project === p.id)));
+    }
+  }
+  function unloadMount() {
+    proj.reels[0].children.forEach((c) => { c.visible = true; });
+  }
 
   // thin light strips every fourth ring give the fall a sense of speed
   const stripMat = new MeshBasicMaterial({ color: 0x6b4316, toneMapped: false });
@@ -336,32 +423,76 @@ function startWell() {
     }
   }
   landing.querySelectorAll('a,button').forEach((el) => el.setAttribute('tabindex', '-1'));
-  landing.querySelectorAll('[data-project]').forEach((b) => b.addEventListener('click', () => openProject(b.dataset.project)));
+  landing.querySelectorAll('[data-project]').forEach((b) => b.addEventListener('click', () => {
+    const t = tapes.find((x) => x.userData.project === b.dataset.project);
+    if (loaded === t) openProject(b.dataset.project); else loadTape(t);
+  }));
 
   // ---------- picking ----------
+  const tapeOf = (o) => { while (o) { if (tapes.includes(o)) return o; o = o.parent; } return null; };
   const ray = new Raycaster();
   const ndc = new Vector2();
   let hover = null, flying = null, down = null;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function pick(x, y) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects([...litMeshes, doorway], false);
-    const h = hits.find((o) => o.distance < 16);
-    return h ? h.object : null;
+    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, ...tapes], true);
+    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object.userData.src || tapeOf(o.object)));
+    if (!h) return null;
+    return tapeOf(h.object) || h.object;
   }
+  let drag = null;
+  const dragPlane = new Plane();
+  const hitPoint = new Vector3();
   canvas.addEventListener('pointermove', (e) => {
+    if (drag) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true;
+      if (drag.moved) {
+        const r = canvas.getBoundingClientRect();
+        ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(ndc, camera);
+        if (ray.ray.intersectPlane(dragPlane, hitPoint)) drag.tape.position.copy(hitPoint);
+      }
+      return;
+    }
     if (flying || override) return;
     hover = pick(e.clientX, e.clientY);
-    canvas.style.cursor = hover ? 'pointer' : '';
+    canvas.style.cursor = hover ? (tapes.includes(hover) ? 'grab' : 'pointer') : '';
     pill.classList.toggle('on', !!hover && e.pointerType === 'mouse');
-    pill.textContent = hover === doorway ? 'Enter the art hallway' : 'Open project';
+    pill.textContent = hover === doorway ? 'Enter the art hallway'
+      : tapes.includes(hover) ? `Drag onto the projector: ${projects.find((p) => p.id === hover.userData.project).name}`
+      : 'Open this slide';
     pill.style.left = e.clientX + 'px';
     pill.style.top = e.clientY + 'px';
   });
-  canvas.addEventListener('pointerleave', () => pill.classList.remove('on'));
-  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerleave', () => { pill.classList.remove('on'); hover = null; });
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { x: e.clientX, y: e.clientY };
+    if (flying || override || tapeFly) return;
+    const hit = pick(e.clientX, e.clientY);
+    if (hit && tapes.includes(hit) && hit !== loaded) {
+      drag = { tape: hit, x: e.clientX, y: e.clientY, moved: false };
+      const n = new Vector3(); camera.getWorldDirection(n);
+      dragPlane.setFromNormalAndCoplanarPoint(n.negate(), hit.position);
+      hit.userData.fly = null;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+      pill.classList.remove('on');
+    }
+  });
   canvas.addEventListener('pointerup', (e) => {
+    if (drag) {
+      const d = drag; drag = null; down = null;
+      canvas.style.cursor = '';
+      if (!d.moved) { loadTape(d.tape); return; }
+      const mount = new Vector3(); proj.reels[0].getWorldPosition(mount);
+      const a = mount.clone().project(camera), b = d.tape.position.clone().project(camera);
+      const px = Math.hypot((a.x - b.x) * innerWidth / 2, (a.y - b.y) * innerHeight / 2);
+      if (px < 220) loadTape(d.tape); else flyHome(d.tape);
+      return;
+    }
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) { down = null; return; }
     down = null;
     if (flying || override) return;
@@ -369,6 +500,7 @@ function startWell() {
     if (!hit) return;
     pill.classList.remove('on');
     if (hit === doorway) goThroughDoor();
+    else if (tapes.includes(hit)) loadTape(hit);
     else pullScreen(hit);
   });
 
@@ -405,7 +537,7 @@ function startWell() {
     mesh.material.color.setHex(0xe6e2da).lerp(new Color(0xffffff), flying.back ? 1 - e : e);
     if (t === 1) {
       const f = flying; flying = null;
-      if (f.back) { mesh.renderOrder = 0; mesh.material.depthTest = true; mesh.material.color.setHex(0xe6e2da); }
+      if (f.back) { mesh.renderOrder = 0; mesh.material.depthTest = true; mesh.material.color.setHex(BASE); }
       else f.done();
     }
   }
@@ -454,26 +586,33 @@ function startWell() {
       // recordings speed up with the fall
       const s = 0.02 + speed * 1.6;
       darkTextures.forEach((t, k) => { t.offset.y = (t.offset.y + dt * s * (0.8 + k * 0.15)) % 1; });
-      // projector: reels turn faster as you fall, LEDs blink, slides change
-      const spin = 1.4 + speed * 40;
+      // projector: reels turn faster as you fall, LEDs blink
+      const spin = 1.4 + speed * 40 + (loaded ? 2 : 0);
       proj.reels.forEach((r) => { r.rotation.x -= dt * spin; });
       const tt = now / 1000;
       proj.leds[0].material.color.setHex(Math.sin(tt * 3.1) > 0 ? 0xff3b30 : 0x3a0b08);
-      proj.leds[1].material.color.setHex(0xf2a33a);
-      proj.leds[2].material.color.setHex(Math.sin(tt * 1.3) > -0.6 ? 0x34d058 : 0x0b2a12);
-      const lvl = Math.min(proj.levels.length, Math.round(1 + speed * 60 + Math.abs(Math.sin(tt * 7)) * 1.5));
+      proj.leds[1].material.color.setHex(loaded ? 0xf2a33a : (Math.sin(tt * 0.9) > 0 ? 0xf2a33a : 0x3a2608));
+      proj.leds[2].material.color.setHex(loaded ? 0x34d058 : 0x0b2a12);
+      flick = Math.max(0, flick - dt);
+      const lvl = Math.min(proj.levels.length, Math.round(1 + speed * 60 + (loaded ? 2 : 0) + Math.abs(Math.sin(tt * 7)) * 1.5 + flick * 12));
       proj.levels.forEach((m, i) => m.material.color.setHex(i < lvl ? m.userData.on : 0x15181c));
-      projNext -= dt;
-      if (projNext <= 0 && !flying && !document.documentElement.classList.contains('viewer-open')) {
-        projIndex = (projIndex + 1) % mixed.length;
-        projMesh.material.map = projTex(mixed[projIndex].src);
-        projMesh.userData = mixed[projIndex];
-        projNext = 3.2; projFlick = 0.18;
-      }
-      projFlick = Math.max(0, projFlick - dt);
-      const flick = projFlick > 0 ? 0.35 + Math.random() * 0.3 : 0.92 + Math.random() * 0.08;
-      proj.beam.material.opacity = flick;
-      if (flying?.mesh !== projMesh) projMesh.material.color.setScalar(projFlick > 0 ? 0.6 : 1);
+      // the beam covers the front wall, or follows the screen under the mouse
+      const aimAt = hover && hover.userData.src ? hover : null;
+      const want = aimAt
+        ? { target: aimAt.position, w: SW * 0.56, h: SH * 0.58 }
+        : broad;
+      const kk = 1 - Math.exp(-dt / 0.14);
+      beamNow.target.lerp(want.target, kk);
+      beamNow.w += (want.w - beamNow.w) * kk;
+      beamNow.h += (want.h - beamNow.h) * kk;
+      aimProjector(proj, beamNow, dt);
+      proj.beam.material.opacity = flick > 0 ? 0.3 + Math.random() * 0.4 : 0.9 + Math.random() * 0.1;
+      front.forEach((m) => {
+        if (flying?.mesh === m) return;
+        const hi = !aimAt || aimAt === m;
+        m.material.color.setHex(flick > 0 ? DIM : hi ? BASE : DIM);
+      });
+      stepTapes(now);
       stepFlying(now);
       renderer.render(scene, camera);
     }
@@ -492,7 +631,7 @@ function startWell() {
 }
 
 // ---------- helpers ----------
-function buildProjector(base, target) {
+function buildProjector(base) {
   const group = new Object3D();
   const metal = new MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.38, metalness: 0.7 });
   const dark = new MeshStandardMaterial({ color: 0x15171b, roughness: 0.6, metalness: 0.4 });
@@ -558,32 +697,76 @@ function buildProjector(base, target) {
 
   group.position.copy(base);
   group.scale.setScalar(1.15);
-  // aim: turn the whole thing, tilt the head
-  const lensWorldY = base.y + (plateY + 0.015 + bodyH * 0.55) * 1.15;
-  const dx = target.x - base.x, dz = target.z - base.z;
-  group.rotation.y = Math.atan2(dx, dz);
-  head.rotation.x = -Math.atan2(target.y - lensWorldY, Math.hypot(dx, dz));
-  group.updateMatrixWorld(true);
 
-  // beam: a soft rectangular cone from the lens to the screen
-  const from = new Vector3(); glass.getWorldPosition(from);
-  const dir = target.clone().sub(from);
-  const L = dir.length(); dir.normalize();
-  const geo = new CylinderGeometry(0.05, 0.62, L, 4, 1, true);
+  // beam: a soft rectangular cone of unit size, stretched each frame towards its target
+  const geo = new CylinderGeometry(0.05, 1, 1, 4, 1, true);
   geo.rotateY(Math.PI / 4);
-  geo.scale(2.16, 1, 1.22);
-  geo.translate(0, -L / 2, 0);
+  geo.scale(Math.SQRT2, 1, Math.SQRT2);
+  geo.translate(0, -0.5, 0);
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
   const g = c.getContext('2d');
   const lg = g.createLinearGradient(0, 0, 0, 256);
-  lg.addColorStop(0, 'rgba(255,240,210,0.30)'); lg.addColorStop(0.5, 'rgba(255,240,210,0.10)'); lg.addColorStop(1, 'rgba(255,240,210,0.05)');
+  lg.addColorStop(0, 'rgba(255,240,210,0.30)'); lg.addColorStop(0.5, 'rgba(255,240,210,0.09)'); lg.addColorStop(1, 'rgba(255,240,210,0.04)');
   g.fillStyle = lg; g.fillRect(0, 0, 4, 256);
   const bt = new CanvasTexture(c); bt.colorSpace = SRGBColorSpace;
   const beam = new Mesh(geo, new MeshBasicMaterial({ map: bt, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
-  beam.position.copy(from);
-  beam.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), dir);
-  return { group, beam, reels, leds, levels };
+  const lensY = (plateY + 0.015 + bodyH * 0.55) * 1.15;
+  return { group, head, glass, beam, reels, leds, levels, lensY };
 }
+
+const _from = new Vector3(), _dir = new Vector3(), _down = new Vector3(0, -1, 0);
+function aimProjector(proj, aim, dt) {
+  const { group, head, glass, beam, lensY } = proj;
+  const dx = aim.target.x - group.position.x, dz = aim.target.z - group.position.z;
+  const yaw = Math.atan2(dx, dz);
+  const pitch = -Math.atan2(aim.target.y - (group.position.y + lensY), Math.hypot(dx, dz));
+  const k = 1 - Math.exp(-dt / 0.12);
+  const dy = Math.atan2(Math.sin(yaw - group.rotation.y), Math.cos(yaw - group.rotation.y));
+  group.rotation.y += dy * k;
+  head.rotation.x += (pitch - head.rotation.x) * k;
+  group.updateMatrixWorld(true);
+  glass.getWorldPosition(_from);
+  _dir.copy(aim.target).sub(_from);
+  const L = _dir.length();
+  _dir.normalize();
+  beam.position.copy(_from);
+  beam.quaternion.setFromUnitVectors(_down, _dir);
+  beam.scale.set(aim.w, L, aim.h);
+}
+
+function buildTape(color, [big, small]) {
+  const t = new Object3D();
+  const r = 0.17;
+  const plate = new MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.6 });
+  const film = new MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 });
+  for (const z of [-0.022, 0.022]) {
+    const d = new Mesh(new CylinderGeometry(r, r, 0.01, 40), plate);
+    d.rotation.x = Math.PI / 2; d.position.z = z; t.add(d);
+  }
+  const f = new Mesh(new CylinderGeometry(r * 0.78, r * 0.78, 0.036, 40), film);
+  f.rotation.x = Math.PI / 2; t.add(f);
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = color; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#0b0f14'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#ede6d8'; g.textAlign = 'center';
+  g.font = '800 64px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 130);
+  g.font = '500 24px "Plex", sans-serif'; g.fillStyle = color; g.fillText(small, 128, 168);
+  g.fillStyle = '#c9c4ba'; g.beginPath(); g.arc(128, 64, 11, 0, Math.PI * 2); g.fill();
+  const tx = new CanvasTexture(c); tx.colorSpace = SRGBColorSpace;
+  document.fonts?.ready.then(() => {
+    g.fillStyle = '#0b0f14'; g.beginPath(); g.arc(128, 128, 104, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ede6d8'; g.font = '800 64px "Big Shoulders", "Arial Narrow", sans-serif'; g.fillText(big, 128, 130);
+    g.font = '500 24px "Plex", sans-serif'; g.fillStyle = color; g.fillText(small, 128, 168);
+    g.fillStyle = '#c9c4ba'; g.beginPath(); g.arc(128, 64, 11, 0, Math.PI * 2); g.fill();
+    tx.needsUpdate = true;
+  });
+  const label = new Mesh(new CircleGeometry(r * 0.98, 40), new MeshBasicMaterial({ map: tx, toneMapped: false }));
+  label.position.z = 0.0285; t.add(label);
+  const back = label.clone(); back.rotation.y = Math.PI; back.position.z = -0.0285; t.add(back);
+  return t;
+}
+
 
 function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 // falls slowly at first, fastest in the middle, slows for the landing

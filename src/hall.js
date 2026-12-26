@@ -42,19 +42,19 @@ document.querySelectorAll('.hall-caption .mask').forEach((m, i) => m.style.setPr
 if (!root.classList.contains('no3d')) startHall();
 
 function startHall() {
-  const RO = 14, RI = 9, H = 4.8;           // outer radius, inner radius, height
+  const RO = 14, RI = 9.4, H = 4.8;           // outer radius, inner radius, height
   const RC = (RO + RI) / 2;                 // walking line
-  const TH_START = 0.22, TH_END = -1.0;    // walkable range (forward = decreasing angle)
+  const TH_START = 0.22, TH_END = -0.9;    // walkable range (forward = decreasing angle)
   const WALL_A = 0.4, WALL_B = -1.32;       // the two end walls
   const PY = 1.75;                          // painting centre height
   const ART_H = 1.7;
 
   // hang plan: wall, angle
   const plan = [
-    { art: 0, wall: 'outer', th: -0.06 },
-    { art: 1, wall: 'inner', th: -0.42 },
-    { art: 2, wall: 'outer', th: -0.74 },
-    { art: -1, wall: 'inner', th: -0.98 },   // empty frame: commissions open
+    { art: 0, wall: 'outer', th: -0.2 },
+    { art: 1, wall: 'inner', th: -0.3 },
+    { art: 2, wall: 'outer', th: -0.66 },
+    { art: -1, wall: 'inner', th: -0.78 },   // empty frame: commissions open
   ];
 
   const canvas = document.getElementById('hall-canvas');
