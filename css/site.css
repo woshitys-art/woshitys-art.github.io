@@ -55,7 +55,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 
 /* the well */
-.fall { position: relative; height: 560svh; }
+.fall { position: relative; height: 640svh; }
 .stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
 #well { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
 .veil { position: absolute; inset: 0; background: var(--bg); pointer-events: none; transition: opacity .9s ease-out; }
@@ -147,8 +147,12 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .viewer-head { display: flex; justify-content: space-between; gap: 20px; align-items: start; }
 .viewer h2 { font-family: var(--display); font-weight: 700; text-transform: uppercase; font-size: clamp(28px, 3vw, 40px); line-height: 1; }
 .viewer-sub { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
-.viewer-fig { margin: 18px 0 0; }
-.viewer-fig img { width: 100%; max-height: calc(100svh - 270px); object-fit: contain; background: #fff; border-radius: 6px; touch-action: pan-y; }
+.viewer-tabs { display: flex; gap: 8px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.viewer-tabs button { flex: none; min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.viewer-tabs button:hover { color: var(--ink); border-color: var(--ink); }
+.viewer-tabs button[aria-pressed="true"] { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.viewer-fig { margin: 14px 0 0; }
+.viewer-fig img { width: 100%; max-height: calc(100svh - 320px); object-fit: contain; background: #080a0e; border-radius: 6px; touch-action: pan-y; }
 .viewer-fig figcaption { display: flex; justify-content: space-between; gap: 20px; margin-top: 12px; font-size: 15px; }
 .viewer-count { color: var(--muted); white-space: nowrap; }
 .viewer-nav { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; }
@@ -171,7 +175,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .timeline li { grid-template-columns: 1fr; gap: 6px; }
   .cols { grid-template-columns: 1fr; gap: 32px; }
   .viewer { padding: 16px; }
-  .viewer-fig img { max-height: calc(100svh - 300px); }
+  .viewer-fig img { max-height: calc(100svh - 350px); }
   .viewer-fig figcaption { flex-direction: column; gap: 4px; }
 }
 

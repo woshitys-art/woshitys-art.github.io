@@ -15,6 +15,7 @@ function build() {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
     </div>
+    <div class="viewer-tabs" role="group" aria-label="Projects"></div>
     <figure class="viewer-fig">
       <img alt="" decoding="async">
       <figcaption><span class="viewer-cap"></span><span class="viewer-count"></span></figcaption>
@@ -35,6 +36,13 @@ function build() {
   sub = dlg.querySelector('.viewer-sub');
   prevBtn = dlg.querySelector('.viewer-prev');
   nextBtn = dlg.querySelector('.viewer-next');
+  const tabs = dlg.querySelector('.viewer-tabs');
+  projects.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = p.name; b.dataset.id = p.id;
+    b.addEventListener('click', () => show(p.id, 0));
+    tabs.appendChild(b);
+  });
   dlg.querySelector('.viewer-close').addEventListener('click', () => dlg.close());
   prevBtn.addEventListener('click', () => go(-1));
   nextBtn.addEventListener('click', () => go(1));
@@ -78,14 +86,19 @@ function go(d) {
   render();
 }
 
-export function openProject(id, slide = 0, { closed } = {}) {
-  if (!dlg) build();
+function show(id, slide) {
   current = projects.find((p) => p.id === id);
-  if (!current) return;
   index = Math.max(0, Math.min(slide, current.slides.length - 1));
   title.textContent = current.name;
   sub.textContent = current.module;
+  dlg.querySelectorAll('.viewer-tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
   render();
+}
+
+export function openProject(id, slide = 0, { closed } = {}) {
+  if (!dlg) build();
+  if (!projects.some((p) => p.id === id)) return;
+  show(id, slide);
   onClose = closed || null;
   returnFocus = document.activeElement;
   document.documentElement.classList.add('viewer-open');

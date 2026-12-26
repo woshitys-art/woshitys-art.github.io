@@ -182,7 +182,7 @@ function startHall() {
 
   // ---------- camera ----------
   const portrait = () => innerWidth < innerHeight;
-  const walkPose = (th) => ({ th, r: RC, yaw: portrait() ? 0.42 : 0.24, y: 1.66, pitch: -0.04 });
+  const walkPose = (th) => ({ th, r: RC, yaw: portrait() ? 0.06 : 0.04, y: 1.66, pitch: -0.04 });
   function focusPose(s) {
     const d = portrait() ? 4.4 : 3.2;
     return s.wall === 'outer'
@@ -224,7 +224,7 @@ function startHall() {
     e.preventDefault();
     if (mode === 'focus') { stepBack(); return; }
     const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    target = MathUtils.clamp(target - d * 0.0011, TH_END, TH_START);
+    target = MathUtils.clamp(target - d * 0.0008, TH_END, TH_START);
   }, { passive: false });
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, t: target, moved: false }; canvas.setPointerCapture(e.pointerId); });
@@ -335,7 +335,7 @@ function startHall() {
     const w = hall.clientWidth, h = hall.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.fov = w < h ? 70 : 56;
+    camera.fov = w < h ? 84 : 66;
     camera.updateProjectionMatrix();
   }
   addEventListener('resize', resize);
@@ -357,7 +357,7 @@ function startHall() {
         };
         if (t === 1) glide = null;
       } else if (mode === 'walk') {
-        th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.36));
+        th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
         pose = walkPose(th);
       }
       apply(pose);

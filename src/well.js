@@ -1,12 +1,12 @@
 // The well: a shaft lined with screens that the visitor falls down while the
 // page scrolls. Lit screens carry real project slides; the rest are dark
 // monitors whose faint content scrolls faster the faster you fall. At the
-// bottom a figure stands in amber light and a door on the left leads to the
+// bottom a film projector throws slides onto the wall and a door on the left leads to the
 // art hallway.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
-  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, CapsuleGeometry,
-  SphereGeometry, ConeGeometry, TorusGeometry, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry,
+  SphereGeometry, TorusGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3,
   Quaternion, Raycaster, AmbientLight, HemisphereLight, SpotLight, PointLight,
   AdditiveBlending, BackSide, DoubleSide, MathUtils, RepeatWrapping,
@@ -94,7 +94,7 @@ function startWell() {
     return t;
   }
 
-  // amber pool on the floor around the figure
+  // amber pool on the floor under the projector
   const poolTex = gradientTex(512, 512, (g, w) => {
     const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
     r.addColorStop(0, 'rgba(255,176,80,0.9)');
@@ -104,41 +104,14 @@ function startWell() {
   });
   const pool = new Mesh(new PlaneGeometry(6, 6), new MeshBasicMaterial({ map: poolTex, transparent: true, blending: AdditiveBlending, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(0, FLOOR + 0.01, 0.2);
   scene.add(pool);
 
-  // soft beam of light falling on the figure
-  const beamTex = gradientTex(4, 256, (g, w, h) => {
-    const l = g.createLinearGradient(0, 0, 0, h);
-    l.addColorStop(0, 'rgba(255,170,70,0)');
-    l.addColorStop(0.6, 'rgba(255,170,70,0.035)');
-    l.addColorStop(1, 'rgba(255,170,70,0.09)');
-    g.fillStyle = l; g.fillRect(0, 0, w, h);
-  });
-  const beam = new Mesh(
-    new ConeGeometry(1.2, 9, 48, 1, true),
-    new MeshBasicMaterial({ map: beamTex, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }),
-  );
-  beam.position.set(0, FLOOR + 4.5, 0.2);
-  scene.add(beam);
-
-  const spot = new SpotLight(0xffa64a, 70, 14, 0.45, 0.6, 1.6);
-  spot.position.set(0, FLOOR + 8, -1.4);
-  spot.target.position.set(0, FLOOR, 0.2);
+  const PJ = new Vector3(0.5, FLOOR, 0.5);   // where the projector stands
+  pool.position.set(PJ.x, FLOOR + 0.01, PJ.z - 0.3);
+  const spot = new SpotLight(0xffa64a, 60, 12, 0.42, 0.6, 1.6);
+  spot.position.set(PJ.x - 0.4, FLOOR + 6.5, PJ.z + 2.4);
+  spot.target.position.copy(PJ);
   scene.add(spot, spot.target);
-
-  // ---------- the figure, seen from behind ----------
-  const figMat = new MeshStandardMaterial({ color: 0x0a0b0d, roughness: 1 });
-  const figure = new Object3D();
-  const part = (geo, x, y, z, rz = 0) => { const m = new Mesh(geo, figMat); m.position.set(x, y, z); m.rotation.z = rz; figure.add(m); };
-  part(new CapsuleGeometry(0.085, 0.72, 6, 12), -0.1, 0.45, 0);
-  part(new CapsuleGeometry(0.085, 0.72, 6, 12), 0.1, 0.45, 0);
-  part(new CapsuleGeometry(0.2, 0.42, 8, 16), 0, 1.16, 0);
-  part(new SphereGeometry(0.125, 20, 16), 0, 1.62, 0.01);
-  part(new CapsuleGeometry(0.058, 0.56, 6, 10), -0.27, 1.08, 0, -0.08);
-  part(new CapsuleGeometry(0.058, 0.56, 6, 10), 0.27, 1.08, 0, 0.08);
-  figure.position.set(0, FLOOR, 0.2);
-  scene.add(figure);
 
   // ---------- the door to the art hallway ----------
   const doorTex = gradientTex(128, 256, (g, w, h) => {
@@ -197,7 +170,12 @@ function startWell() {
     .map((s) => ({ s, d: Math.abs(Math.atan2(Math.sin(s.a + Math.PI / 2), Math.cos(s.a + Math.PI / 2))) }))
     .sort((a, b) => a.d - b.d)
     .map((o) => o.s);
-  allSlides.forEach((sl, i) => lit.set(lowSorted[i], sl));
+  // mix the projects so every one shows up front, not just the first
+  const byProject = projects.map((p) => allSlides.filter((x) => x.project === p.id));
+  const mixed = [];
+  for (let i = 0; mixed.length < allSlides.length; i++) byProject.forEach((g) => { if (g[i]) mixed.push(g[i]); });
+  const projSlot = lowSorted[0];            // the screen the projector lights
+  mixed.forEach((sl, i) => lit.set(lowSorted[i + 1], sl));
   const high = slots.filter((s) => s.ring >= 3);
   for (let copy = 0; copy < 2; copy++) {
     allSlides.forEach((sl) => {
@@ -228,7 +206,7 @@ function startWell() {
   // dark monitors: faint page wireframes that scroll, four variants
   const darkTextures = [];
   const darkGroups = [[], [], [], []];
-  slots.forEach((s) => { if (!lit.has(s)) darkGroups[Math.floor(rnd() * 4)].push(s); });
+  slots.forEach((s) => { if (!lit.has(s) && s !== projSlot) darkGroups[Math.floor(rnd() * 4)].push(s); });
   darkGroups.forEach((group, k) => {
     const tex = gradientTex(256, 512, (g, w, h) => paintWireframe(g, w, h, mulberry(31 + k)));
     tex.wrapT = RepeatWrapping;
@@ -261,6 +239,23 @@ function startWell() {
     litMeshes.push(m);
   }
 
+  // ---------- the projection screen and the film projector ----------
+  const projTex = (src) => {
+    if (!texCache.has(src)) {
+      const t = loader.load(src); t.colorSpace = SRGBColorSpace; texCache.set(src, t);
+    }
+    return texCache.get(src);
+  };
+  const projMesh = new Mesh(screenGeo, new MeshBasicMaterial({ map: projTex(mixed[0].src), toneMapped: false }));
+  place(projMesh, projSlot, 0.07);
+  projMesh.scale.setScalar(1.12);
+  projMesh.userData = mixed[0];
+  scene.add(projMesh);
+  litMeshes.push(projMesh);
+  const proj = buildProjector(PJ, projMesh.position);
+  scene.add(proj.group, proj.beam);
+  let projIndex = 0, projNext = 3.2, projFlick = 0;
+
   // thin light strips every fourth ring give the fall a sense of speed
   const stripMat = new MeshBasicMaterial({ color: 0x6b4316, toneMapped: false });
   for (let r = 2; r < ringCount; r += 4) {
@@ -281,7 +276,7 @@ function startWell() {
     const l = MathUtils.smoothstep(p, 0.78, 1);           // the landing
     const phi = Math.PI / 2 + SPIN * (1 - easeInOut(f));
     const rad = MathUtils.lerp(2.1, 4.3, f);
-    const y = MathUtils.lerp(TOP, LAND_Y + 1.4, easeInOutFall(f)) - 1.15 * l;
+    const y = MathUtils.lerp(TOP, LAND_Y + 1.4, easeInOutFall(f)) - 1.05 * l;
     const pitch = MathUtils.lerp(MathUtils.lerp(-1.05, -0.42, f), -0.09, l);
     const yawOff = portrait() ? 0 : -0.04 * l;
     const yaw = phi + Math.PI + yawOff;
@@ -380,7 +375,7 @@ function startWell() {
   // pull a screen off the wall, then open its slides
   const qA = new Quaternion(), qB = new Quaternion();
   function pullScreen(mesh) {
-    const from = { pos: mesh.position.clone(), quat: mesh.quaternion.clone(), scale: 1 };
+    const from = { pos: mesh.position.clone(), quat: mesh.quaternion.clone(), scale: mesh.scale.x };
     const dist = 1.5;
     const vh = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) * dist;
     const scale = Math.min((vh * 0.62) / SH, (vh * camera.aspect * 0.8) / SW);
@@ -441,7 +436,7 @@ function startWell() {
     const visible = scrollY < fall.offsetTop + fall.offsetHeight;
     if (visible && !document.hidden) {
       const prev = pShown < 0 ? pTarget : pShown;
-      pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dt / 0.22));
+      pShown = pShown < 0 ? pTarget : pShown + (pTarget - pShown) * (1 - Math.exp(-dt / 0.5));
       const v = Math.abs(pShown - prev) / Math.max(dt, 1e-3);
       speed += (v - speed) * Math.min(1, dt * 6);
       if (override) {
@@ -459,6 +454,26 @@ function startWell() {
       // recordings speed up with the fall
       const s = 0.02 + speed * 1.6;
       darkTextures.forEach((t, k) => { t.offset.y = (t.offset.y + dt * s * (0.8 + k * 0.15)) % 1; });
+      // projector: reels turn faster as you fall, LEDs blink, slides change
+      const spin = 1.4 + speed * 40;
+      proj.reels.forEach((r) => { r.rotation.x -= dt * spin; });
+      const tt = now / 1000;
+      proj.leds[0].material.color.setHex(Math.sin(tt * 3.1) > 0 ? 0xff3b30 : 0x3a0b08);
+      proj.leds[1].material.color.setHex(0xf2a33a);
+      proj.leds[2].material.color.setHex(Math.sin(tt * 1.3) > -0.6 ? 0x34d058 : 0x0b2a12);
+      const lvl = Math.min(proj.levels.length, Math.round(1 + speed * 60 + Math.abs(Math.sin(tt * 7)) * 1.5));
+      proj.levels.forEach((m, i) => m.material.color.setHex(i < lvl ? m.userData.on : 0x15181c));
+      projNext -= dt;
+      if (projNext <= 0 && !flying && !document.documentElement.classList.contains('viewer-open')) {
+        projIndex = (projIndex + 1) % mixed.length;
+        projMesh.material.map = projTex(mixed[projIndex].src);
+        projMesh.userData = mixed[projIndex];
+        projNext = 3.2; projFlick = 0.18;
+      }
+      projFlick = Math.max(0, projFlick - dt);
+      const flick = projFlick > 0 ? 0.35 + Math.random() * 0.3 : 0.92 + Math.random() * 0.08;
+      proj.beam.material.opacity = flick;
+      if (flying?.mesh !== projMesh) projMesh.material.color.setScalar(projFlick > 0 ? 0.6 : 1);
       stepFlying(now);
       renderer.render(scene, camera);
     }
@@ -477,6 +492,99 @@ function startWell() {
 }
 
 // ---------- helpers ----------
+function buildProjector(base, target) {
+  const group = new Object3D();
+  const metal = new MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.38, metalness: 0.7 });
+  const dark = new MeshStandardMaterial({ color: 0x15171b, roughness: 0.6, metalness: 0.4 });
+  const chrome = new MeshStandardMaterial({ color: 0xb9bec7, roughness: 0.22, metalness: 0.9 });
+  const add = (parent, geo, mat, x, y, z) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+
+  // tripod
+  const plateY = 0.62;
+  add(group, new CylinderGeometry(0.2, 0.2, 0.03, 24), dark, 0, plateY, 0);
+  add(group, new CylinderGeometry(0.03, 0.03, 0.3, 12), chrome, 0, plateY - 0.16, 0);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    const top = new Vector3(0, plateY - 0.28, 0);
+    const foot = new Vector3(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38);
+    const len = top.distanceTo(foot);
+    const leg = add(group, new CylinderGeometry(0.014, 0.014, len, 8), chrome, (top.x + foot.x) / 2, (top.y + foot.y) / 2, (top.z + foot.z) / 2);
+    leg.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), top.clone().sub(foot).normalize());
+  }
+
+  // body, tilted to aim the lens
+  const head = new Object3D();
+  head.position.y = plateY + 0.015;
+  group.add(head);
+  const bodyH = 0.34, bodyD = 0.62, bodyW = 0.44;
+  add(head, new BoxGeometry(bodyW, bodyH, bodyD), metal, 0, bodyH / 2, 0);
+  add(head, new BoxGeometry(bodyW + 0.02, 0.03, bodyD + 0.02), dark, 0, bodyH, 0);
+  // side vents
+  for (let i = 0; i < 6; i++) add(head, new BoxGeometry(0.005, 0.012, 0.3), dark, bodyW / 2 + 0.003, 0.1 + i * 0.03, -0.05);
+  // lens
+  const lens = add(head, new CylinderGeometry(0.075, 0.085, 0.24, 28), dark, 0, bodyH * 0.55, bodyD / 2 + 0.12);
+  lens.rotation.x = Math.PI / 2;
+  const ring = add(head, new CylinderGeometry(0.088, 0.088, 0.03, 28), chrome, 0, bodyH * 0.55, bodyD / 2 + 0.03);
+  ring.rotation.x = Math.PI / 2;
+  const glass = add(head, new CircleGeometry(0.066, 28), new MeshBasicMaterial({ color: 0xfff1d6, toneMapped: false }), 0, bodyH * 0.55, bodyD / 2 + 0.241);
+  // reels on arms
+  const reels = [];
+  for (const [z, r] of [[0.17, 0.2], [-0.2, 0.22]]) {
+    add(head, new BoxGeometry(0.02, 0.24, 0.03), chrome, -0.04, bodyH + 0.12, z);
+    const reel = new Object3D();
+    reel.position.set(-0.07, bodyH + 0.24 + r - 0.12, z);
+    head.add(reel);
+    const disc = add(reel, new CylinderGeometry(r, r, 0.012, 40), dark, 0.018, 0, 0); disc.rotation.z = Math.PI / 2;
+    const disc2 = add(reel, new CylinderGeometry(r, r, 0.012, 40), dark, -0.018, 0, 0); disc2.rotation.z = Math.PI / 2;
+    const film = add(reel, new CylinderGeometry(r * 0.72, r * 0.72, 0.024, 40), new MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 }), 0, 0, 0); film.rotation.z = Math.PI / 2;
+    const hub = add(reel, new CylinderGeometry(0.035, 0.035, 0.07, 16), chrome, 0, 0, 0); hub.rotation.z = Math.PI / 2;
+    for (let k = 0; k < 3; k++) {
+      const sp = add(reel, new BoxGeometry(0.05, r * 1.8, 0.03), chrome, 0, 0, 0);
+      sp.rotation.x = (k / 3) * Math.PI;
+    }
+    reels.push(reel);
+  }
+  // back panel LEDs, facing the visitor
+  const backZ = -bodyD / 2 - 0.004;
+  add(head, new BoxGeometry(0.3, 0.16, 0.01), new MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.4 }), 0, 0.17, backZ + 0.002);
+  const leds = [0xff3b30, 0xf2a33a, 0x34d058].map((c, i) => add(head, new SphereGeometry(0.014, 12, 8), new MeshBasicMaterial({ color: c, toneMapped: false }), -0.09 + i * 0.05, 0.215, backZ - 0.006));
+  const levels = [];
+  for (let i = 0; i < 7; i++) {
+    const on = i < 4 ? 0x34d058 : i < 6 ? 0xf2a33a : 0xff3b30;
+    const m = add(head, new BoxGeometry(0.026, 0.016, 0.006), new MeshBasicMaterial({ color: on, toneMapped: false }), -0.105 + i * 0.035, 0.135, backZ - 0.004);
+    m.userData.on = on;
+    levels.push(m);
+  }
+
+  group.position.copy(base);
+  group.scale.setScalar(1.15);
+  // aim: turn the whole thing, tilt the head
+  const lensWorldY = base.y + (plateY + 0.015 + bodyH * 0.55) * 1.15;
+  const dx = target.x - base.x, dz = target.z - base.z;
+  group.rotation.y = Math.atan2(dx, dz);
+  head.rotation.x = -Math.atan2(target.y - lensWorldY, Math.hypot(dx, dz));
+  group.updateMatrixWorld(true);
+
+  // beam: a soft rectangular cone from the lens to the screen
+  const from = new Vector3(); glass.getWorldPosition(from);
+  const dir = target.clone().sub(from);
+  const L = dir.length(); dir.normalize();
+  const geo = new CylinderGeometry(0.05, 0.62, L, 4, 1, true);
+  geo.rotateY(Math.PI / 4);
+  geo.scale(2.16, 1, 1.22);
+  geo.translate(0, -L / 2, 0);
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+  const g = c.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 0, 256);
+  lg.addColorStop(0, 'rgba(255,240,210,0.30)'); lg.addColorStop(0.5, 'rgba(255,240,210,0.10)'); lg.addColorStop(1, 'rgba(255,240,210,0.05)');
+  g.fillStyle = lg; g.fillRect(0, 0, 4, 256);
+  const bt = new CanvasTexture(c); bt.colorSpace = SRGBColorSpace;
+  const beam = new Mesh(geo, new MeshBasicMaterial({ map: bt, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+  beam.position.copy(from);
+  beam.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), dir);
+  return { group, beam, reels, leds, levels };
+}
+
 function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 // falls slowly at first, fastest in the middle, slows for the landing
 function easeInOutFall(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
