@@ -57,6 +57,7 @@ function startWell() {
   const RING_GAP = 1.55;
   const EYE = 1.72;
   const DOOR_ANGLE = MathUtils.degToRad(212);
+  const FRONT_A = -Math.PI / 2 - 0.3;   // centre of the screens the projector plays on, a little left
 
   const canvas = document.getElementById('well');
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -168,7 +169,7 @@ function startWell() {
   const lit = new Map();
   const low = slots.filter((s) => s.ring < 2);
   const lowSorted = low
-    .map((s) => ({ s, d: Math.abs(Math.atan2(Math.sin(s.a + Math.PI / 2), Math.cos(s.a + Math.PI / 2))) }))
+    .map((s) => ({ s, d: Math.abs(Math.atan2(Math.sin(s.a - FRONT_A), Math.cos(s.a - FRONT_A))) }))
     .sort((a, b) => a.d - b.d)
     .map((o) => o.s);
   // mix the projects so every one shows up front, not just the first
@@ -265,41 +266,120 @@ function startWell() {
   // ---------- the film projector and its reels ----------
   const proj = buildProjector(PJ);
   scene.add(proj.group, proj.beam);
-  const broad = { target: new Vector3(0, FLOOR + 2.4, -R + 0.1), w: 3.6, h: 1.55 };
+  const broad = { target: new Vector3(Math.cos(FRONT_A) * (R - 0.1), FLOOR + 2.4, Math.sin(FRONT_A) * (R - 0.1)), w: 3.4, h: 1.55 };
   const beamNow = { target: broad.target.clone(), w: broad.w, h: broad.h };
   let flick = 0;
 
+  // ---------- the bookshelf: certificates and events ----------
+  const shelf = new Object3D();
+  const wood = new MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.75 });
+  const SHW = 1.7, SHH = 2.32, SHD = 0.36;
+  const board = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), wood); m.position.set(x, y, z); shelf.add(m); return m; };
+  board(0.05, SHH, SHD, -SHW / 2, SHH / 2, 0);
+  board(0.05, SHH, SHD, SHW / 2, SHH / 2, 0);
+  board(SHW, SHH, 0.02, 0, SHH / 2, -SHD / 2);           // back panel
+  board(SHW + 0.06, 0.12, SHD + 0.02, 0, 0.06, 0.005);   // plinth
+  const levels = [0.3, 0.95, 1.6, 2.28];
+  levels.forEach((y) => board(SHW + 0.04, 0.04, SHD, 0, y, 0));
+  const bookMeshes = [];
+  const pageMat = new MeshStandardMaterial({ color: 0xe8dfcc, roughness: 0.9 });
+  const fillerCols = [0x3b3328, 0x2b3542, 0x4a2c2c, 0x2f3d33, 0x51432c, 0x3a3046, 0x5a4a36, 0x23303a];
+  const frnd = mulberry(99);
+  // two rows: four of your books first, then ordinary books to fill the shelf
+  [2, 1].forEach((row, r) => {
+    let cx = -SHW / 2 + 0.05;
+    const mine = books.slice(r * 4, r * 4 + 4);
+    let n = 0;
+    while (cx < SHW / 2 - 0.1) {
+      const b = mine[n];
+      const h = b ? 0.44 + ((n * 37) % 5) * 0.02 : 0.34 + frnd() * 0.16;
+      const t = b ? 0.085 + ((n * 13) % 3) * 0.015 : 0.035 + frnd() * 0.05;
+      if (cx + t > SHW / 2 - 0.04) break;
+      let m;
+      if (b) {
+        const spine = new MeshStandardMaterial({ map: spineTex(b), roughness: 0.6 });
+        const cover = new MeshStandardMaterial({ map: coverTex(b), roughness: 0.6 });
+        const plain = new MeshStandardMaterial({ color: new Color(b.color), roughness: 0.6 });
+        // faces: +x, -x, +y, -y, +z (spine, faces the room), -z
+        m = new Mesh(new BoxGeometry(t, h, 0.28), [cover, plain, pageMat, pageMat, spine, pageMat]);
+      } else {
+        const col = new MeshStandardMaterial({ color: fillerCols[Math.floor(frnd() * fillerCols.length)], roughness: 0.7 });
+        m = new Mesh(new BoxGeometry(t, h, 0.26), [col, col, pageMat, pageMat, col, pageMat]);
+      }
+      m.position.set(cx + t / 2, levels[row] + 0.02 + h / 2, 0.02);
+      shelf.add(m);
+      if (b) { m.userData = { book: b.id, slot: m.position.clone(), rz: 0, pop: 0 }; bookMeshes.push(m); }
+      cx += t + 0.006;
+      n++;
+    }
+  });
+  // a few ordinary books on the bottom shelf, beside the reels
+  { let cx = SHW / 2 - 0.05; for (let j = 0; j < 6; j++) {
+    const h = 0.32 + frnd() * 0.14, t = 0.04 + frnd() * 0.05;
+    const col = new MeshStandardMaterial({ color: fillerCols[Math.floor(frnd() * fillerCols.length)], roughness: 0.7 });
+    const m = new Mesh(new BoxGeometry(t, h, 0.26), [col, col, pageMat, pageMat, col, pageMat]);
+    m.position.set(cx - t / 2, levels[0] + 0.02 + h / 2, 0.02); shelf.add(m); cx -= t + 0.006;
+  } }
+  shelf.position.set(2.2, FLOOR, 0.6);
+  shelf.rotation.y = -0.5;
+  scene.add(shelf);
+  shelf.updateMatrixWorld(true);
+  const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
+  shelfLight.position.set(1.3, FLOOR + 2.0, 2.0);
+  scene.add(shelfLight);
+  let bookFly = null;
+  function pullBook(m) {
+    if (bookFly) return;
+    scene.attach(m);
+    const from = { pos: m.position.clone(), quat: m.quaternion.clone() };
+    const to = {
+      pos: camera.position.clone().add(new Vector3(0, -0.05, -1.1).applyQuaternion(camera.quaternion)),
+      // turn the cover (+x) to face the visitor
+      quat: camera.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
+    };
+    bookFly = { m, from, to, t0: performance.now(), dur: reduce ? 1 : 700, back: false };
+  }
+  function stepBook(now) {
+    bookMeshes.forEach((m) => {
+      if (bookFly?.m === m || m.parent !== shelf) return;
+      m.userData.pop += ((hover === m ? 1 : 0) - m.userData.pop) * (1 - Math.exp(-0.016 / 0.08));
+      m.position.z = m.userData.slot.z + 0.12 * m.userData.pop;
+    });
+    if (!bookFly) return;
+    const f = bookFly;
+    const k = Math.min(1, (performance.now() - f.t0) / f.dur), e = f.back ? easeInOut(k) : 1 - Math.pow(1 - k, 3);
+    f.m.position.lerpVectors(f.from.pos, f.to.pos, e);
+    f.m.quaternion.slerpQuaternions(f.from.quat, f.to.quat, e);
+    if (k < 1) return;
+    bookFly = null;
+    if (f.back) {
+      shelf.attach(f.m);
+      f.m.position.copy(f.m.userData.slot);
+      f.m.rotation.set(0, 0, 0);
+      f.m.userData.pop = 1;
+    } else {
+      openBook(f.m.userData.book, { closed: () => { bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
+    }
+  }
+  document.querySelector('[data-shelf]').addEventListener('click', () => openBook(null));
+
   const REEL_COLORS = { epd: '#f2a33a', wfp: '#3fb6a8', delta: '#7d95ff' };
   const REEL_TEXT = { epd: ['SPED', 'process map'], wfp: ['FOOD', 'price dashboard'], delta: ['MINDS', 'stock research'] };
-  const table = new Object3D();
-  const tableMat = new MeshStandardMaterial({ color: 0x2a2118, roughness: 0.7 });
-  const top = new Mesh(new BoxGeometry(1.3, 0.04, 0.5), tableMat); top.position.y = 0.76; table.add(top);
-  for (const [x, z] of [[-0.6, -0.2], [0.6, -0.2], [-0.6, 0.2], [0.6, 0.2]]) {
-    const leg = new Mesh(new BoxGeometry(0.04, 0.76, 0.04), tableMat); leg.position.set(x, 0.38, z); table.add(leg);
-  }
-  table.position.set(-0.45, FLOOR, 1.35);
-  table.rotation.y = 0.12;
-  scene.add(table);
-  table.updateMatrixWorld(true);
   const tapes = projects.map((p, i) => {
     const t = buildTape(REEL_COLORS[p.id], REEL_TEXT[p.id]);
-    const home = new Vector3(-0.42 + i * 0.42, 0.78 + 0.19, 0).applyMatrix4(table.matrixWorld);
+    const home = new Vector3(-SHW / 2 + 0.26 + i * 0.4, levels[0] + 0.02 + 0.19, 0.03).applyMatrix4(shelf.matrixWorld);
     t.position.copy(home);
     t.userData = { project: p.id, home, homeQ: null };
     scene.add(t);
     return t;
   });
-  const lean = [[1.05, -0.12], [0.9, -0.08], [0.75, -0.14]];
+  const lean = [0.55, 0.4, 0.25];
   tapes.forEach((t, i) => {
-    t.lookAt(0, t.position.y, 4.6);
-    t.rotateY(lean[i][0]);          // turned away so the edge and both plates show
-    t.rotateX(lean[i][1]);          // leaning back against the rack
+    t.quaternion.copy(shelf.quaternion);
+    t.rotateY(lean[i]);             // turned so the edge and both plates show
+    t.rotateX(-0.08);               // leaning back against the shelf
     t.userData.homeQ = t.quaternion.clone();
   });
-  // a little rack the reels lean on
-  const rack = new Mesh(new BoxGeometry(1.25, 0.05, 0.05), new MeshStandardMaterial({ color: 0x8a6a2c, roughness: 0.5, metalness: 0.5 }));
-  rack.position.set(0, 0.92, -0.14);
-  table.add(rack);
   let loaded = null, tapeFly = null;
   const hint = document.querySelector('.landing-hint');
   const reelButtons = document.querySelectorAll('[data-project]');
@@ -355,85 +435,6 @@ function startWell() {
   function unloadMount() {
     proj.reels[0].children.forEach((c) => { c.visible = true; });
   }
-
-  // ---------- the bookshelf: certificates and events ----------
-  const shelf = new Object3D();
-  const wood = new MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.75 });
-  const SHW = 1.25, SHH = 1.95, SHD = 0.34;
-  const board = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), wood); m.position.set(x, y, z); shelf.add(m); };
-  board(0.04, SHH, SHD, -SHW / 2, SHH / 2, 0);
-  board(0.04, SHH, SHD, SHW / 2, SHH / 2, 0);
-  board(SHW, 0.02, SHD, 0, SHH / 2, -SHD / 2);           // back (thin, rotated below)
-  shelf.children[2].scale.set(1, SHH / 0.02, 0.06); shelf.children[2].position.y = SHH / 2;
-  const levels = [0.05, 0.68, 1.31, 1.93];
-  levels.forEach((y) => board(SHW, 0.04, SHD, 0, y, 0));
-  const bookMeshes = [];
-  const pageMat = new MeshStandardMaterial({ color: 0xe8dfcc, roughness: 0.9 });
-  books.forEach((b, i) => {
-    const row = i < 4 ? 2 : 1;                         // four on the upper shelf, four on the middle
-    const k = i % 4;
-    const h = 0.42 + ((i * 37) % 5) * 0.02, t = 0.085 + ((i * 13) % 3) * 0.015, d = 0.28;
-    const spine = new MeshStandardMaterial({ map: spineTex(b), roughness: 0.6 });
-    const cover = new MeshStandardMaterial({ map: coverTex(b), roughness: 0.6 });
-    const plain = new MeshStandardMaterial({ color: new Color(b.color), roughness: 0.6 });
-    // faces: +x, -x, +y, -y, +z (spine, faces the room), -z
-    const m = new Mesh(new BoxGeometry(t, h, d), [cover, plain, pageMat, pageMat, spine, pageMat]);
-    const x = -SHW / 2 + 0.12 + k * 0.125 + (k === 3 ? 0.03 : 0);
-    m.position.set(x, levels[row] + 0.02 + h / 2, 0.02);
-    m.rotation.z = k === 3 ? -0.12 : 0;                // the last one leans
-    m.userData = { book: b.id, slot: m.position.clone(), rz: m.rotation.z, pop: 0 };
-    shelf.add(m);
-    bookMeshes.push(m);
-  });
-  [1, 2].forEach((row, r) => {
-    for (let j = 0; j < 3; j++) {
-      const lb = new Mesh(new BoxGeometry(0.3, 0.05, 0.24), new MeshStandardMaterial({ color: [0x4a3a2a, 0x2c3a4a, 0x5a2a2a][(j + r) % 3], roughness: 0.7 }));
-      lb.position.set(SHW / 2 - 0.22, levels[row] + 0.045 + j * 0.05, 0);
-      lb.rotation.y = (j - 1) * 0.08;
-      shelf.add(lb);
-    }
-  });
-  shelf.position.set(2.05, FLOOR, 0.35);
-  shelf.rotation.y = -0.45;
-  scene.add(shelf);
-  const shelfLight = new PointLight(0xffc27a, 5, 4, 1.6);
-  shelfLight.position.set(1.4, FLOOR + 2.2, 1.6);
-  scene.add(shelfLight);
-  let bookFly = null;
-  function pullBook(m) {
-    if (bookFly) return;
-    scene.attach(m);
-    const from = { pos: m.position.clone(), quat: m.quaternion.clone() };
-    const to = {
-      pos: camera.position.clone().add(new Vector3(0, -0.05, -1.1).applyQuaternion(camera.quaternion)),
-      // turn the cover (+x) to face the visitor
-      quat: camera.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
-    };
-    bookFly = { m, from, to, t0: performance.now(), dur: reduce ? 1 : 700, back: false };
-  }
-  function stepBook(now) {
-    bookMeshes.forEach((m) => {
-      if (bookFly?.m === m || m.parent !== shelf) return;
-      m.userData.pop += ((hover === m ? 1 : 0) - m.userData.pop) * (1 - Math.exp(-0.016 / 0.08));
-      m.position.z = m.userData.slot.z + 0.12 * m.userData.pop;
-    });
-    if (!bookFly) return;
-    const f = bookFly;
-    const k = Math.min(1, (performance.now() - f.t0) / f.dur), e = f.back ? easeInOut(k) : 1 - Math.pow(1 - k, 3);
-    f.m.position.lerpVectors(f.from.pos, f.to.pos, e);
-    f.m.quaternion.slerpQuaternions(f.from.quat, f.to.quat, e);
-    if (k < 1) return;
-    bookFly = null;
-    if (f.back) {
-      shelf.attach(f.m);
-      f.m.position.copy(f.m.userData.slot);
-      f.m.rotation.set(0, 0, f.m.userData.rz);
-      f.m.userData.pop = 1;
-    } else {
-      openBook(f.m.userData.book, { closed: () => { bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
-    }
-  }
-  document.querySelector('[data-shelf]').addEventListener('click', () => openBook(null));
 
   // thin light strips every fourth ring give the fall a sense of speed
   const stripMat = new MeshBasicMaterial({ color: 0x6b4316, toneMapped: false });
