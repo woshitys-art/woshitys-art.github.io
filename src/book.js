@@ -1,135 +1,460 @@
-// The open book: cover first, then one photo per page. Shared by the 3D shelf
-// and the shelf list for phones.
+// The library: a full-screen room that opens when a book is pulled from the
+// shelf. Three views, each one step deeper:
+//   row      every book standing on a shelf, spine out; the chosen one turns
+//            face-out. Arrow keys, wheel, drag or a click move along the row.
+//   details  the chosen book on its own; drag it to turn it over. Text beside it.
+//   open     the book opens; drag a page corner (or use the arrows) to turn
+//            pages, and switch on the highlighter to mark a page.
+// Built with CSS 3D so it stays light next to the WebGL well.
 import { books } from './data.js';
 
-let dlg, stage, title, counter, prev, next, picker, current = null, page = 0, onClose = null;
+const PAGE_W = () => (innerWidth < 700
+  ? Math.min(160, (innerWidth - 48) / 2)
+  : Math.min(320, innerWidth * 0.2, (innerHeight - 230) / 1.42));
+const FILL = ['#2b2723', '#3a2f26', '#22303a', '#3b3a33', '#2e2a36', '#40291f', '#26352c', '#333'];
+
+let dlg, rail, track, row, foot, footTitle, detail, tome, panel, tools, count, hiBtn, canvas, ctx;
+let view = 'row', active = 0, onClose = null;
+let leaves = [], turned = 0, spin = { x: -8, y: -24 }, strokes = new Map();
+
+// deterministic sizes so the row never reshuffles
+function dims(i) {
+  const r = (n) => { const x = Math.sin((i + 1) * 91.7 + n * 12.9) * 43758.5; return x - Math.floor(x); };
+  return { h: 1 + r(1) * 0.14, t: 0.15 + r(2) * 0.09 };
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function coverFace(b, cls = 'face front') {
+  const f = el('div', cls);
+  f.style.setProperty('--c', b.color);
+  if (b.cover) {
+    const img = el('img'); img.src = b.cover; img.alt = ''; img.draggable = false;
+    f.append(img);
+  } else {
+    f.append(el('span', 'kind', 'Certificate'), el('strong', '', b.title), el('span', 'yr', b.year));
+  }
+  return f;
+}
+
+// a closed book as a CSS box: front, back, spine, page edge, top
+function box(b, i) {
+  const d = dims(i);
+  const w = el('div', 'b3');
+  w.style.setProperty('--c', b.color);
+  w.style.setProperty('--hk', d.h);
+  w.style.setProperty('--tk', d.t);
+  const spine = el('div', 'face spine');
+  spine.append(el('span', 'st', b.title), el('span', 'sy', b.year));
+  w.append(coverFace(b), el('div', 'face back'), spine, el('div', 'face edge'), el('div', 'face top'));
+  return w;
+}
 
 function build() {
-  dlg = document.createElement('dialog');
-  dlg.className = 'book-dlg';
-  dlg.setAttribute('aria-labelledby', 'book-title');
+  dlg = el('dialog', 'library');
+  dlg.setAttribute('aria-label', 'Certificates and events');
   dlg.innerHTML = `
-    <div class="book-head">
-      <h2 id="book-title"></h2>
-      <button class="icon-btn book-close" type="button" aria-label="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
+    <div class="lib-top">
+      <button class="lib-back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to the well</span></button>
+      <span class="lib-hint" aria-hidden="true"></span>
+      <button class="icon-btn lib-close" type="button" aria-label="Close the library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <div class="book-picker" role="list"></div>
-    <div class="book-stage"></div>
-    <div class="book-foot">
-      <span class="book-count"></span>
-      <div>
-        <button class="icon-btn book-prev" type="button" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button class="icon-btn book-next" type="button" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="lib-rail" aria-hidden="true"><div class="rail-in"></div></div>
+    <div class="lib-row" role="listbox" aria-label="Books" tabindex="0"><div class="row-in"></div></div>
+    <div class="lib-foot">
+      <span class="lib-cur"></span>
+      <div><button type="button" class="lib-act" data-act="open">Open book</button><button type="button" class="lib-act" data-act="details">Details</button></div>
+    </div>
+    <div class="lib-detail">
+      <div class="tome-wrap"><div class="tome"></div><button type="button" class="open-pill">Open book</button></div>
+      <div class="lib-panel">
+        <p class="lab"></p>
+        <h2></h2>
+        <p class="note"></p>
+        <p class="drag-tip">Drag the book to turn it over.</p>
+      </div>
+      <div class="lib-tools" hidden>
+        <button class="icon-btn" type="button" data-turn="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span class="lib-count"></span>
+        <button class="icon-btn" type="button" data-turn="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="icon-btn hi" type="button" aria-pressed="false" aria-label="Highlighter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6-9 9H5v-6z M4 21h7"/></svg></button>
+        <button class="icon-btn" type="button" data-shut aria-label="Close the book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
     </div>`;
   document.body.appendChild(dlg);
-  stage = dlg.querySelector('.book-stage');
-  title = dlg.querySelector('h2');
-  counter = dlg.querySelector('.book-count');
-  prev = dlg.querySelector('.book-prev');
-  next = dlg.querySelector('.book-next');
-  picker = dlg.querySelector('.book-picker');
-  books.forEach((b) => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'book-pick';
-    el.setAttribute('role', 'listitem');
-    el.style.setProperty('--c', b.color);
-    el.innerHTML = `<span class="spine"></span><span class="t"></span><span class="y"></span>`;
-    el.querySelector('.t').textContent = b.title;
-    el.querySelector('.y').textContent = b.year;
-    el.addEventListener('click', () => show(b.id));
-    picker.appendChild(el);
+  rail = dlg.querySelector('.rail-in');
+  row = dlg.querySelector('.lib-row');
+  track = dlg.querySelector('.row-in');
+  foot = dlg.querySelector('.lib-foot');
+  footTitle = dlg.querySelector('.lib-cur');
+  detail = dlg.querySelector('.lib-detail');
+  tome = dlg.querySelector('.tome');
+  panel = dlg.querySelector('.lib-panel');
+  tools = dlg.querySelector('.lib-tools');
+  count = dlg.querySelector('.lib-count');
+  hiBtn = dlg.querySelector('.hi');
+
+  books.forEach((b, i) => {
+    const t = el('button', 'rail-t', b.title);
+    t.type = 'button'; t.tabIndex = -1;
+    t.addEventListener('click', () => select(i));
+    rail.append(t);
+    const slot = el('div', 'slot');
+    slot.setAttribute('role', 'option');
+    slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
+    slot.append(box(b, i));
+    slot.addEventListener('click', () => { if (moved) return; i === active ? setView('details') : select(i); });
+    track.append(slot);
   });
-  dlg.querySelector('.book-close').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  prev.addEventListener('click', () => turn(-1));
-  next.addEventListener('click', () => turn(1));
-  dlg.addEventListener('keydown', (e) => {
-    if (!current) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); turn(1); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1); }
+  // plain books either side so the row reads as a full shelf
+  const filler = (k) => {
+    const f = el('div', 'slot filler');
+    f.setAttribute('aria-hidden', 'true');
+    f.dataset.k = k;
+    const bx = box({ title: '', year: '', color: FILL[Math.abs(k) % FILL.length] }, 20 + k);
+    f.append(bx);
+    return f;
+  };
+  for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
+  row.prepend(el('div', 'plank'));
+
+  dlg.querySelector('.lib-close').addEventListener('click', () => dlg.close());
+  dlg.querySelector('.lib-back').addEventListener('click', back);
+  dlg.querySelectorAll('.lib-act').forEach((b) => b.addEventListener('click', () => {
+    setView('details');
+    if (b.dataset.act === 'open') setTimeout(openTome, 380);
+  }));
+  dlg.querySelector('.open-pill').addEventListener('click', openTome);
+  dlg.querySelectorAll('[data-turn]').forEach((b) => b.addEventListener('click', () => turn(+b.dataset.turn)));
+  dlg.querySelector('[data-shut]').addEventListener('click', shutTome);
+  hiBtn.addEventListener('click', () => {
+    const on = hiBtn.getAttribute('aria-pressed') !== 'true';
+    hiBtn.setAttribute('aria-pressed', on);
+    detail.classList.toggle('hi-on', on);
   });
+
+  // Esc steps back one level instead of leaving at once
+  dlg.addEventListener('cancel', (e) => { if (view !== 'row') { e.preventDefault(); back(); } });
   dlg.addEventListener('close', () => {
     document.documentElement.classList.remove('viewer-open');
     const cb = onClose; onClose = null; if (cb) cb();
   });
+  dlg.addEventListener('keydown', (e) => {
+    if (view === 'row') {
+      if (e.key === 'ArrowRight') { e.preventDefault(); select(active + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); select(active - 1); }
+      if (e.key === 'Enter' && e.target === row) { e.preventDefault(); setView('details'); }
+    } else if (view === 'open') {
+      if (e.key === 'ArrowRight') { e.preventDefault(); turn(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); turn(-1); }
+    } else if (e.key === 'Enter' && e.target === dlg) openTome();
+  });
+
+  // wheel and drag along the row
+  let acc = 0, wheelT = 0;
+  row.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const now = performance.now();
+    if (Math.abs(acc) > 60 && now - wheelT > 140) { select(active + Math.sign(acc)); acc = 0; wheelT = now; }
+  }, { passive: false });
+  let moved = false, sx = 0, down = false;
+  row.addEventListener('pointerdown', (e) => { down = true; moved = false; sx = e.clientX; });
+  addEventListener('pointermove', (e) => {
+    if (!down || view !== 'row') return;
+    const dx = e.clientX - sx;
+    if (Math.abs(dx) > 60) { select(active - Math.sign(dx)); sx = e.clientX; moved = true; }
+  });
+  addEventListener('pointerup', () => { down = false; setTimeout(() => { moved = false; }, 0); });
+
+  setupTomeDrag();
+  addEventListener('resize', () => { if (dlg.open) { layoutRow(); sizeTome(); } });
 }
 
-function pages(b) {
-  const list = [{ kind: 'cover' }];
-  if (b.photos.length) b.photos.forEach((p) => list.push({ kind: 'photo', ...p }));
-  else for (let i = 1; i <= 3; i++) list.push({ kind: 'empty', n: i });
+// ---------- row ----------
+function layoutRow() {
+  const W = PAGE_W() * 1.05, H = W * 1.42;
+  dlg.style.setProperty('--W', `${W}px`);
+  dlg.style.setProperty('--H', `${H}px`);
+  const gap = 4;
+  let x = 0, cx = 0;
+  let bi = 0;
+  [...track.children].forEach((s) => {
+    const isBook = !s.classList.contains('filler');
+    const i = isBook ? bi++ : 20 + +s.dataset.k;
+    const d = dims(i);
+    const face = isBook && i === active;
+    const sw = face ? W + 34 : W * d.t;
+    s.style.width = `${sw}px`;
+    s.classList.toggle('active', face);
+    if (isBook) s.setAttribute('aria-selected', face);
+    if (face) cx = x + sw / 2;
+    x += sw + gap;
+  });
+  track.style.transform = `translateX(${row.clientWidth / 2 - cx}px)`;
+  // the title rail keeps the chosen title in the middle
+  const t = rail.children[active];
+  rail.style.transform = `translateX(${rail.parentElement.clientWidth / 2 - (t.offsetLeft + t.offsetWidth / 2)}px)`;
+  [...rail.children].forEach((r, i) => r.classList.toggle('on', i === active));
+  const b = books[active];
+  footTitle.textContent = `${b.title} · ${b.year}`;
+  dlg.style.setProperty('--tint', b.color);
+}
+
+function select(i) {
+  active = Math.max(0, Math.min(books.length - 1, i));
+  layoutRow();
+}
+
+// ---------- details and the open book ----------
+function faces(b) {
+  const list = [{ kind: 'cover' }, { kind: 'inside' }, { kind: 'cert' }];
+  if (b.photos.length) b.photos.forEach((p, n) => list.push({ kind: 'photo', ...p, n: n + 1 }));
+  else for (let n = 1; n <= 4; n++) list.push({ kind: 'empty', n });
+  if (list.length % 2) list.push({ kind: 'end' });
   return list;
 }
 
-function pageEl(b, p) {
-  const el = document.createElement('div');
-  el.className = 'book-page';
-  if (p.kind === 'cover') {
-    el.classList.add('cover');
-    el.style.setProperty('--c', b.color);
-    if (b.cover) {
-      const img = document.createElement('img');
-      img.src = b.cover; img.alt = `Certificate: ${b.title}`;
-      el.appendChild(img);
-    } else {
-      el.innerHTML = '<div class="cloth"><strong></strong><span class="yr"></span><span class="ph">Certificate scan goes here</span></div>';
-      el.querySelector('strong').textContent = b.title;
-      el.querySelector('.yr').textContent = b.year;
-    }
-    const note = document.createElement('p');
-    note.className = 'note';
-    note.textContent = b.note;
-    el.appendChild(note);
+function pageFace(b, p, side) {
+  if (p.kind === 'cover') return coverFace(b, 'pg cover');
+  const f = el('div', `pg ${side}`);
+  f.style.setProperty('--c', b.color);
+  if (p.kind === 'inside') {
+    f.classList.add('inside');
+    f.append(el('span', 'kind', 'Certificates and events'), el('strong', '', b.title), el('p', '', b.note), el('span', 'yr', b.year));
+  } else if (p.kind === 'cert') {
+    f.classList.add('paper');
+    if (b.cover) { const img = el('img'); img.src = b.cover; img.alt = `Certificate: ${b.title}`; img.draggable = false; f.append(img); }
+    else { const s = el('div', 'slot'); s.append(el('span', '', 'Certificate'), el('small', '', 'Add the scan as the book cover in src/data.js')); f.append(s); }
   } else if (p.kind === 'photo') {
-    const img = document.createElement('img');
-    img.src = p.src; img.alt = p.caption || b.title;
-    const cap = document.createElement('p');
-    cap.textContent = p.caption || '';
-    el.append(img, cap);
-  } else {
-    el.classList.add('empty');
-    el.innerHTML = '<div class="slot"><span>Photo <b></b></span><small></small></div><p>Caption for this photo</p>';
-    el.querySelector('b').textContent = p.n;
-    el.querySelector('small').textContent = `img/books/${b.id}/${p.n}.jpg`;
-  }
-  return el;
+    f.classList.add('paper');
+    const img = el('img'); img.src = p.src; img.alt = p.caption || b.title; img.draggable = false; img.loading = 'lazy';
+    f.append(img, el('p', 'cap', p.caption || ''));
+  } else if (p.kind === 'empty') {
+    f.classList.add('paper');
+    const s = el('div', 'slot');
+    s.append(el('span', '', `Photo ${p.n}`), el('small', '', `img/books/${b.id}/${p.n}.jpg`));
+    f.append(s, el('p', 'cap', 'Caption for this photo'));
+  } else f.classList.add('end');
+  return f;
 }
 
-function render(dir = 0) {
-  const list = pages(current);
-  const el = pageEl(current, list[page]);
-  if (dir) el.classList.add(dir > 0 ? 'from-right' : 'from-left');
-  stage.replaceChildren(el);
-  counter.textContent = page === 0 ? 'Cover' : `Page ${page} of ${list.length - 1}`;
-  prev.disabled = page === 0;
-  next.disabled = page === list.length - 1;
+function buildTome() {
+  const b = books[active];
+  const list = faces(b);
+  tome.replaceChildren();
+  tome.style.setProperty('--c', b.color);
+  const board = el('div', 'board');
+  const spine = el('div', 'tspine');
+  spine.append(el('span', 'st', b.title));
+  tome.append(board, spine);
+  leaves = [];
+  for (let i = 0; i < list.length; i += 2) {
+    const leaf = el('div', 'leaf');
+    leaf.append(pageFace(b, list[i], 'r'), pageFace(b, list[i + 1], 'l'));
+    leaf.lastChild.classList.add('backside');
+    const shade = el('div', 'shade');
+    leaf.append(shade);
+    tome.append(leaf);
+    leaves.push(leaf);
+  }
+  turned = 0;
+  strokes = new Map();
+  canvas = el('canvas', 'ink');
+  tome.append(canvas);
+  ctx = canvas.getContext('2d');
+  sizeTome();
+  placeLeaves();
+}
+
+function sizeTome() {
+  if (!canvas) return;
+  const W = PAGE_W(), H = W * 1.42;
+  dlg.style.setProperty('--pw', `${W}px`);
+  dlg.style.setProperty('--ph', `${H}px`);
+  canvas.width = W * 2 * devicePixelRatio; canvas.height = H * devicePixelRatio;
+  redraw();
+}
+
+function placeLeaves(moving = -1, angle = 0) {
+  const n = leaves.length;
+  leaves.forEach((l, i) => {
+    let a = i < turned ? -180 : 0;
+    let z = i < turned ? i * 0.6 : (n - i) * 0.6;
+    if (i === moving) { a = angle; z = n * 0.6 + 2; }
+    l.style.transform = `translateZ(${z}px) rotateY(${a}deg)`;
+    l.style.setProperty('--s', Math.abs(Math.sin((a * Math.PI) / 180)).toFixed(3));
+    l.classList.toggle('moving', i === moving);
+  });
+  const open = turned > 0 || moving >= 0;
+  tome.classList.toggle('is-open', open);
+  // closed: the cover sits in the middle; open: the spread does
+  tome.style.setProperty('--shift', open ? '0px' : 'calc(var(--pw) * -0.5)');
+  count.textContent = turned === 0 ? 'Cover' : turned >= n ? 'Back cover' : `Pages ${turned * 2 - 1}–${turned * 2} of ${n * 2 - 2}`;
+  dlg.querySelector('[data-turn="-1"]').disabled = turned === 0;
+  dlg.querySelector('[data-turn="1"]').disabled = turned >= n - 1;
+  redraw();
+}
+
+function setSpin() {
+  tome.style.setProperty('--rx', `${view === 'open' ? 18 : spin.x}deg`);
+  tome.style.setProperty('--ry', `${view === 'open' ? 0 : spin.y}deg`);
+}
+
+function openTome() {
+  if (view === 'row') setView('details');
+  view = 'open';
+  dlg.dataset.view = 'open';
+  tools.hidden = false;
+  setSpin();
+  labels();
+  if (turned === 0) setTimeout(() => turn(1), 260);
+  dlg.querySelector('[data-turn="1"]').focus({ preventScroll: true });
+}
+
+function shutTome() {
+  turned = 0;
+  hiBtn.setAttribute('aria-pressed', 'false');
+  detail.classList.remove('hi-on');
+  placeLeaves();
+  view = 'details';
+  dlg.dataset.view = 'details';
+  tools.hidden = true;
+  spin = { x: -8, y: -24 };
+  setSpin();
+  labels();
 }
 
 function turn(d) {
-  const n = page + d;
-  if (n < 0 || n >= pages(current).length) return;
-  page = n;
-  render(d);
+  const n = turned + d;
+  if (n < 0 || n > leaves.length - 1) return;
+  turned = n;
+  placeLeaves();
 }
 
-function show(id) {
-  current = books.find((b) => b.id === id);
-  page = 0;
-  dlg.classList.add('reading');
-  title.textContent = current.title;
-  render();
-  next.focus({ preventScroll: true });
+function setupTomeDrag() {
+  let drag = null;
+  tome.addEventListener('pointerdown', (e) => {
+    if (view === 'open' && detail.classList.contains('hi-on')) { startInk(e); return; }
+    const r = tome.getBoundingClientRect();
+    drag = { x: e.clientX, y: e.clientY, sx: spin.x, sy: spin.y, right: e.clientX > r.left + r.width / 2, a: 0, live: false };
+    tome.setPointerCapture(e.pointerId);
+  });
+  tome.addEventListener('pointermove', (e) => {
+    if (inking) { ink(e); return; }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (view === 'details') {
+      // turn the closed book over in the hand
+      spin.y = drag.sy + dx * 0.5;
+      spin.x = Math.max(-50, Math.min(50, drag.sx - dy * 0.3));
+      setSpin();
+      return;
+    }
+    const W = PAGE_W();
+    if (drag.right && turned < leaves.length - 1) {
+      drag.a = Math.max(-180, Math.min(0, (dx / (W * 1.6)) * 180));
+      drag.live = true;
+      placeLeaves(turned, drag.a);
+    } else if (!drag.right && turned > 0) {
+      drag.a = Math.max(-180, Math.min(0, -180 + (dx / (W * 1.6)) * 180));
+      drag.live = true;
+      placeLeaves(turned - 1, drag.a);
+    }
+  });
+  const end = () => {
+    if (inking) { inking = false; return; }
+    if (!drag) return;
+    if (view === 'open') {
+      if (drag.live) {
+        if (drag.right && drag.a < -60) turned++;
+        else if (!drag.right && drag.a > -120) turned--;
+        placeLeaves();
+      } else {
+        // a plain click on a page turns it
+        turn(drag.right ? 1 : -1);
+      }
+    } else if (view === 'details' && Math.abs(spin.y - drag.sy) < 3 && Math.abs(spin.x - drag.sx) < 3) {
+      openTome();
+    }
+    drag = null;
+  };
+  tome.addEventListener('pointerup', end);
+  tome.addEventListener('pointercancel', end);
+}
+
+// ---------- highlighter ----------
+let inking = false, stroke = null;
+function inkPoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+}
+function startInk(e) {
+  inking = true;
+  tome.setPointerCapture(e.pointerId);
+  stroke = [inkPoint(e)];
+  if (!strokes.has(turned)) strokes.set(turned, []);
+  strokes.get(turned).push(stroke);
+}
+function ink(e) { stroke.push(inkPoint(e)); redraw(); }
+function redraw() {
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const list = strokes.get(turned) || [];
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.strokeStyle = 'rgba(255, 214, 10, 0.55)';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = canvas.height * 0.03;
+  list.forEach((s) => {
+    ctx.beginPath();
+    s.forEach(([x, y], i) => (i ? ctx.lineTo(x * canvas.width, y * canvas.height) : ctx.moveTo(x * canvas.width, y * canvas.height)));
+    ctx.stroke();
+  });
+}
+
+// ---------- views ----------
+function setView(v) {
+  if (v === 'details' && view === 'row') {
+    buildTome();
+    const b = books[active];
+    panel.querySelector('.lab').textContent = `Certificate or event · ${b.year}`;
+    panel.querySelector('h2').textContent = b.title;
+    panel.querySelector('.note').textContent = b.note;
+    spin = { x: -8, y: -24 };
+  }
+  view = v;
+  dlg.dataset.view = v;
+  tools.hidden = v !== 'open';
+  setSpin();
+  labels();
+  if (v === 'row') { layoutRow(); row.focus({ preventScroll: true }); }
+}
+
+function labels() {
+  dlg.querySelector('.lib-back span').textContent = view === 'row' ? 'Back to the well' : view === 'details' ? 'Back to the shelf' : 'Close the book';
+  dlg.querySelector('.lib-hint').textContent = view === 'row'
+    ? 'Scroll, drag or use the arrow keys to look along the shelf. Click the front book to take it out.'
+    : view === 'details' ? 'Click the book to open it, or drag to turn it over.' : 'Drag a page across or use the arrows to turn it. The pen marks the page.';
+}
+
+function back() {
+  if (view === 'open') { shutTome(); return; }
+  if (view === 'details') { setView('row'); return; }
+  dlg.close();
 }
 
 export function openBook(id, { closed } = {}) {
   if (!dlg) build();
   onClose = closed || null;
-  if (id) show(id);
-  else { current = null; dlg.classList.remove('reading'); title.textContent = 'Certificates and events'; }
+  const i = books.findIndex((b) => b.id === id);
+  active = i < 0 ? 0 : i;
+  view = 'row';
   document.documentElement.classList.add('viewer-open');
   dlg.showModal();
+  setView('row');
 }
