@@ -57,7 +57,7 @@ function startWell() {
   const RING_GAP = 1.55;
   const EYE = 1.72;
   const DOOR_ANGLE = MathUtils.degToRad(212);
-  const FRONT_A = -Math.PI / 2 - 0.3;   // centre of the screens the projector plays on, a little left
+  const FRONT_A = -Math.PI / 2 - 0.4;   // centre of the screens the projector plays on, a little left
 
   const canvas = document.getElementById('well');
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -255,8 +255,9 @@ function startWell() {
     return m;
   });
   function showOnFront(list) {
+    // only the six screens between the door and the shelf light up; the viewer has every slide
     front.forEach((m, i) => {
-      const sl = list[i];
+      const sl = i < 6 ? list[i] : null;
       m.material.map = sl ? getTex(sl.src) : darkTextures[i % 4];
       m.userData = sl || {};
     });
