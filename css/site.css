@@ -70,6 +70,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
 
 .hero { position: absolute; left: var(--pad); bottom: clamp(36px, 9vh, 96px); max-width: 760px; transition: opacity .25s, transform .25s; }
+/* a soft shade behind the words, so a bright slide passing underneath never hides them */
+.hero { isolation: isolate; }
+.hero::before { content: ''; position: absolute; z-index: -1; inset: 34% -90px -120px calc(var(--pad) * -1); background: radial-gradient(ellipse 75% 70% at 32% 52%, rgba(5, 7, 11, .86) 30%, rgba(5, 7, 11, 0)); pointer-events: none; }
 .hero h1 { font-family: var(--display); font-weight: 800; text-transform: uppercase; line-height: .84; letter-spacing: .005em; font-size: clamp(76px, 13.5vw, 210px); }
 .hero h1 .mask { display: block; }
 .role { font-size: clamp(19px, 1.9vw, 26px); line-height: 1.3; margin: 22px 0 6px; max-width: 30ch; }
@@ -84,7 +87,7 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .landing { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
 .landing.on { opacity: 1; }
 .landing.on > * { pointer-events: auto; }
-.landing-hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); margin: 0; width: max-content; max-width: 46ch; text-align: center; color: var(--muted); font-size: 15px; }
+.landing-hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); margin: 0; width: max-content; max-width: 46ch; text-align: center; color: #cfc8ba; font-size: 15px; text-shadow: 0 0 10px #05070b, 0 0 4px #05070b, 0 1px 2px #05070b; }
 .landing-projects { position: absolute; right: var(--pad); bottom: clamp(28px, 7vh, 72px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .landing-projects button { min-height: 44px; padding: 0 18px; border-radius: 99px; border: 1px solid rgba(237, 230, 216, .4); background: rgba(11, 15, 20, .55); backdrop-filter: blur(6px); font-size: 15px; }
 .landing-projects button { display: inline-flex; align-items: center; gap: 10px; }

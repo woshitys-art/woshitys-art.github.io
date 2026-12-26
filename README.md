@@ -18,6 +18,11 @@ Live site: https://woshitys-art.github.io
 - `cv/` CV without phone number
 - `fonts/` Big Shoulders Display and IBM Plex Sans (SIL Open Font License, see `fonts/LICENSES.txt`)
 
+## How the well is drawn
+- `src/textures.js` paints every surface at load (steel, wood, plaster, concrete, leather, brass), 512 px at most.
+- `src/shaft.js` is the light you can see: the projector beam, its dust and the moonlight.
+- If frames stay slower than about 21 ms, the page lowers its own quality, twice at most. Add `?quality=0`, `1` or `2` to the address to look at one level.
+
 ## Filling in the bookshelf
 Each certificate or event is a book in `books` in `src/data.js`.
 1. Put the files in `img/books/<id>/` (for example `img/books/maritime/`).
@@ -30,7 +35,7 @@ After editing `src/`, rebuild with esbuild and three.js installed:
 
 ```
 npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js --alias:three-addons=./node_modules/three/examples/jsm
-npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js
+npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js --alias:three-addons=./node_modules/three/examples/jsm
 ```
 
 Artwork and slide images are copyrighted by their creators and are not licensed for reuse.
