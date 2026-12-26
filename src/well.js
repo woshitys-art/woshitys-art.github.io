@@ -455,14 +455,16 @@ function startWell() {
     const f = MathUtils.smoothstep(p, 0, 0.84);           // the fall
     const l = MathUtils.smoothstep(p, 0.78, 1);           // the landing
     const phi = Math.PI / 2 + SPIN * (1 - easeInOut(f));
-    const rad = MathUtils.lerp(2.1, 4.3, f);
+    // phones stand further back with a wider lens so the projector and shelf fit
+    const rad = MathUtils.lerp(2.1, portrait() ? 6.0 : 4.3, f);
     const y = MathUtils.lerp(TOP, LAND_Y + 1.4, easeInOutFall(f)) - 1.05 * l;
-    const pitch = MathUtils.lerp(MathUtils.lerp(-1.05, -0.42, f), -0.09, l);
+    const pitch = MathUtils.lerp(MathUtils.lerp(-1.05, -0.42, f), portrait() ? -0.16 : -0.09, l);
     const yawOff = portrait() ? 0 : -0.04 * l;
     const yaw = phi + Math.PI + yawOff;
     out.pos.set(Math.cos(phi) * rad, y, Math.sin(phi) * rad);
     out.dir.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
     out.roll = Math.sin(f * Math.PI) * 0.16 * (1 - l);
+    out.fov = portrait() ? MathUtils.lerp(68, 88, l) : 55;
     return out;
   }
 
@@ -656,7 +658,7 @@ function startWell() {
 
   // ---------- loop ----------
   let last = performance.now();
-  const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0 };
+  const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -675,6 +677,7 @@ function startWell() {
       } else {
         pose(pShown, tmp);
         cur.pos.copy(tmp.pos); cur.dir.copy(tmp.dir); cur.roll = tmp.roll;
+        if (Math.abs(camera.fov - tmp.fov) > 0.01) { camera.fov = tmp.fov; camera.updateProjectionMatrix(); }
       }
       applyPose();
       overlays(pShown);
