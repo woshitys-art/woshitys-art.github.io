@@ -1,20 +1,29 @@
 # Tang Yan Sheng's Portfolio
 
-Personal portfolio website of Tang Yan Sheng, business student at Singapore Polytechnic.
+Personal portfolio website of Tang Yan Sheng, Business Administration student at Singapore Polytechnic.
 
 Live site: https://woshitys-art.github.io
 
 ## What is on it
-- **Work:** an as-is process map and improvement plan (EPD), a food price dashboard (WFP data), and a client research project (DELTA).
-- **Art:** a separate gallery page with digital artwork (`art.html`).
+- **The well (`index.html`):** scroll to fall down a shaft of screens. Lit screens show real project slides; click one to open its slides. A door at the bottom leads to the art hallway. Below the well is the plain version: about, work, experience and contact.
+- **The art hallway (`art.html`):** a curved 3D gallery with the artwork, plus a plain list.
+- Without WebGL, or with reduced motion turned on, both pages show the plain version only.
 
 ## Files
-- `index.html` main page
-- `art.html` art gallery page
-- `site.css`, `site.js` styling and motion
-- `fonts/` Lobster, Pacifico and Nunito Sans (SIL Open Font License, see `fonts/LICENSES.txt`)
+- `index.html`, `art.html` pages
+- `css/` styles
+- `src/` JavaScript source (three.js scenes, data, slide viewer)
+- `js/` bundled JavaScript that the pages load (built from `src/`)
 - `img/` project slides and artwork
+- `cv/` CV without phone number
+- `fonts/` Big Shoulders Display and IBM Plex Sans (SIL Open Font License, see `fonts/LICENSES.txt`)
 
-Plain HTML, CSS and JavaScript. No build step, no server and no API keys.
+## Rebuilding the JavaScript
+After editing `src/`, rebuild with esbuild and three.js installed:
+
+```
+npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js
+npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js
+```
 
 Artwork and slide images are copyrighted by their creators and are not licensed for reuse.

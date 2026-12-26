@@ -1,0 +1,62 @@
+.page-hall { --navy: #121b30; background: var(--navy); }
+.page-hall .nav { background: linear-gradient(180deg, rgba(10, 15, 28, .7), transparent); }
+.page-hall .nav.solid { background: rgba(12, 18, 33, .94); }
+
+.hall { position: relative; height: 100svh; overflow: hidden; background: var(--navy); }
+#hall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#hall-canvas.dragging { cursor: grabbing; }
+.hall .veil { background: #05070b; opacity: 1; transition: opacity 1s ease-out; }
+.hall.ready .veil { opacity: 0; }
+.hall.leaving .veil { opacity: 1; transition-duration: .6s; }
+
+.hall-ui { position: absolute; inset: 0; pointer-events: none; }
+.hall-ui > * { pointer-events: auto; }
+.back-link { position: absolute; left: var(--pad); top: 88px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 12px; border-radius: 99px; border: 1px solid rgba(242, 163, 58, .55); background: rgba(12, 18, 33, .55); backdrop-filter: blur(6px); text-decoration: none; font-weight: 500; }
+.back-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.back-link:hover { background: var(--amber); color: var(--amber-ink); }
+.hall-hint { position: absolute; right: var(--pad); top: 92px; margin: 0; max-width: 24ch; text-align: right; color: var(--muted); font-size: 15px; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+.hall-caption { position: absolute; left: var(--pad); bottom: clamp(28px, 6vh, 64px); max-width: 70vw; }
+.hall-caption h1 { font-size: clamp(56px, 9vw, 150px); line-height: .84; font-weight: 800; }
+.hall-caption .mask { display: block; }
+.hall-caption h1 { transition: opacity .35s, transform .35s var(--ease); transform-origin: left bottom; }
+.hall.focused .hall-caption h1 { opacity: 0; transform: scale(.6); pointer-events: none; }
+.now { margin: 18px 0 0; font-size: clamp(17px, 1.5vw, 20px); min-height: 1.6em; }
+.now-label { color: var(--muted); margin-right: 6px; }
+.now-title { font-weight: 500; }
+.open-large { margin-top: 14px; }
+.hall-controls { position: absolute; right: var(--pad); bottom: clamp(28px, 6vh, 64px); display: flex; gap: 10px; align-items: center; }
+.hall-controls .icon-btn { width: 52px; height: 52px; background: rgba(12, 18, 33, .5); backdrop-filter: blur(6px); }
+.list-link { min-height: 52px; }
+
+.hall:not(.ready) .mask > span { transform: translateY(108%); }
+.hall.ready .mask > span { transition: transform 1s var(--ease); transition-delay: calc(.3s + var(--i, 0) * 70ms); }
+
+.art-list { background: #0e1527; border-top: 1px solid var(--line); padding: clamp(72px, 10vw, 140px) 0; }
+.art-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin: 56px 0; align-items: start; }
+.art-card { text-align: left; padding: 0; }
+.art-card img { width: 100%; border: 8px solid #c9a24a; transition: transform .35s var(--ease); }
+.art-card:hover img { transform: translateY(-4px); }
+.art-card h3 { margin-top: 18px; font-size: 19px; }
+.art-card p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+
+.art-large { width: min(1100px, 100vw - 32px); max-height: calc(100svh - 32px); padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: #0f1628; color: var(--ink); }
+.art-large::backdrop { background: rgba(4, 6, 12, .82); }
+.art-large[open] { animation: rise .32s var(--ease); }
+.art-large figure { margin: 0; }
+.art-large img { width: 100%; max-height: calc(100svh - 190px); object-fit: contain; }
+.art-large figcaption { margin-top: 14px; }
+.art-large h2 { font-size: 22px; }
+.large-stage { margin: 4px 0 0; color: var(--muted); }
+.large-close { position: absolute; right: 14px; top: 14px; background: rgba(15, 22, 40, .8); }
+
+.no3d .hall { display: none; }
+.no3d .art-list { padding-top: 120px; }
+
+@media (max-width: 820px) {
+  .back-link { top: 70px; }
+  .hall-hint { display: none; }
+  .hall-caption { right: var(--pad); max-width: none; bottom: 100px; }
+  .hall-controls { left: var(--pad); right: var(--pad); bottom: 28px; }
+  .hall-controls .list-link { margin-left: auto; }
+  .art-cards { grid-template-columns: 1fr; }
+}

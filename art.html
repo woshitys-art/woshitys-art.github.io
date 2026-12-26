@@ -1,31 +1,95 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Artistic Side of Me | Tang Yan Sheng's Portfolio</title>
-<meta name="claude:search" content="A separate gallery page with digital artwork by Tang Yan Sheng, including a glowing butterfly painting, a valley landscape line drawing and a character illustration, with commission contact details.">
-<link rel="stylesheet" href="site.css?v=8">
+<title>The art hallway | Tang Yan Sheng's Portfolio</title>
+<meta name="description" content="Digital artwork by Tang Yan Sheng, hung in a curved 3D gallery hallway. Commissions are open.">
+<meta name="theme-color" content="#121b30">
+<link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/hall.css">
+<script>
+  (function () {
+    var ok = false;
+    try { var c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
+    if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no3d');
+  })();
+</script>
+<link rel="modulepreload" href="js/hall.js">
 </head>
-<body class="artpage">
-<header class="top">
-  <a class="mark" href="index.html" aria-label="Home">tys<i>.</i></a>
-  <nav aria-label="Sections"><a href="index.html#work">Work</a><a href="art.html" aria-current="page">Art</a><a href="index.html#contact">Contact</a></nav>
+<body class="page-hall">
+<a class="skip" href="#list">Skip to the list of artworks</a>
+
+<header class="nav solid-hall">
+  <a class="brand" href="index.html">Tang Yan Sheng</a>
+  <nav aria-label="Main">
+    <a href="index.html#work">Work</a>
+    <a href="index.html#experience">Experience</a>
+    <a href="art.html" aria-current="page">Art</a>
+    <a href="index.html#contact">Contact</a>
+  </nav>
+  <a class="nav-cv" href="cv/Tang-Yan-Sheng-CV.pdf" download>Download CV</a>
 </header>
-<section class="art">
-  <div class="artin">
-    <p class="kick">a different kind of work</p>
-    <h2>the artistic side of me</h2>
-    <p class="artlead">Outside the spreadsheets I draw. These are digital pieces, one finished, two still in progress, and I take commissions.</p>
-    <div class="gal">
-      <figure class="g1"><img src="img/art-butterfly.webp" alt="A pale, glowing butterfly with translucent grey, blue and orange wings against a dark navy background patterned with faint spiral waves. A trail of sparkles leads to a small figure in the lower left corner." decoding="async"><figcaption>Butterfly over dark water, digital painting</figcaption></figure>
-      <figure class="g2"><img src="img/art-landscape.webp" alt="Black and grey line drawing of a mountain valley with a winding river, a twisted tree and stepped rocks in the foreground, and a large sun on the right edge." decoding="async"><figcaption>Valley landscape, line work stage</figcaption></figure>
-      <figure class="g3"><img src="img/art-brush.webp" alt="A cat-eared character in a dark hoodie with brown hair and blue eyes, sitting on the floor and leaning on an oversized paintbrush, surrounded by crumpled paper." decoding="async"><figcaption>Character leaning on a giant brush, flat colour stage</figcaption></figure>
+
+<main>
+  <div class="hall" id="hall">
+    <canvas id="hall-canvas" aria-hidden="true"></canvas>
+    <div class="veil" aria-hidden="true"></div>
+
+    <div class="hall-ui">
+      <a class="back-link" href="index.html#fall-end">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        Back to the well
+      </a>
+      <p class="hall-hint"><span class="hint-a">Scroll or drag to walk.</span> <span class="hint-b">Click a painting to step up to it.</span></p>
+      <div class="hall-caption">
+        <h1 class="display"><span class="mask"><span>The art</span></span> <span class="mask"><span>hallway</span></span></h1>
+        <p class="now" aria-live="polite"><span class="now-label">Passing</span> <span class="now-title"></span></p>
+        <button class="btn btn-solid open-large" type="button" hidden>View it large</button>
+      </div>
+      <div class="hall-controls">
+        <button class="icon-btn" type="button" data-step="-1" aria-label="Previous painting">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button class="icon-btn" type="button" data-step="1" aria-label="Next painting">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <a class="btn btn-line list-link" href="#list">List</a>
+      </div>
     </div>
-    <p class="artfoot">I post my art as BastetDoesArt. <a href="https://bsky.app/profile/bastet-doesart.bsky.social" rel="noopener">Find it on Bluesky</a>. Commissions are open: <a href="mailto:Tangys.25@ichat.sp.edu.sg">email me</a>.</p>
   </div>
-</section>
-<footer><a href="index.html">Back to the portfolio</a><span>2026 Tang Yan Sheng</span></footer>
-<script src="site.js?v=8" defer></script>
+
+  <section class="art-list" id="list" aria-labelledby="list-h">
+    <div class="wrap">
+      <h2 id="list-h" class="display">All pieces</h2>
+      <p class="lede">Digital pieces, one finished and two in progress. I post as BastetDoesArt, and commissions are open.</p>
+      <div class="art-cards" id="art-cards"></div>
+      <div class="contact-row">
+        <a class="btn btn-solid" href="mailto:Tangys.25@ichat.sp.edu.sg?subject=Art%20commission">Ask about a commission</a>
+        <a class="btn btn-line" href="https://bsky.app/profile/bastet-doesart.bsky.social" rel="noopener">BastetDoesArt on Bluesky</a>
+        <a class="btn btn-line" href="index.html">Back to the portfolio</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog class="art-large" aria-labelledby="large-title">
+  <button class="icon-btn large-close" type="button" aria-label="Close">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <figure>
+    <img alt="">
+    <figcaption><h2 id="large-title"></h2><p class="large-stage"></p></figcaption>
+  </figure>
+</dialog>
+
+<footer class="foot">
+  <p>2026 Tang Yan Sheng. Artwork is not licensed for reuse.</p>
+  <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
+</footer>
+
+<script type="module" src="js/hall.js"></script>
 </body>
 </html>
