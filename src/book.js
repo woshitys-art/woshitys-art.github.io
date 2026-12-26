@@ -7,6 +7,7 @@
 //            pages, and switch on the highlighter to mark a page.
 // Built with CSS 3D so it stays light next to the WebGL well.
 import { books as allBooks, shelves } from './data.js';
+import { paintBindings } from './bindings.js';
 
 let shelfId = shelves[0].id;
 let books = allBooks.filter((b) => b.shelf === shelfId);
@@ -57,14 +58,28 @@ function box(b, i) {
   w.style.setProperty('--tk', d.t);
   const spine = el('div', 'face spine');
   spine.append(el('span', 'st', b.title), el('span', 'sy', b.year));
+  // cloth and leather bindings alternate along the shelf
+  w.classList.add(Math.abs(i) % 2 ? 'hide' : 'linen');
   w.append(coverFace(b), el('div', 'face back'), spine, el('div', 'face edge'), el('div', 'face top'));
   return w;
 }
 
+// what the polished shelf shows under a book: its spine upside down, fading out, and the
+// thin dark line where it stands
+function footing(b, i) {
+  const d = dims(i), r = el('div', 'refl'), c = el('div', 'contact');
+  r.setAttribute('aria-hidden', 'true');
+  for (const e of [r, c]) { e.style.setProperty('--c', b.color); e.style.setProperty('--tk', d.t); }
+  r.append(el('span', 'sy', b.year));
+  return [r, c];
+}
+
 function build() {
   dlg = el('dialog', 'library');
+  paintBindings(dlg);
   dlg.setAttribute('aria-label', 'Certificates and events');
   dlg.innerHTML = `
+    <div class="lib-lamp" aria-hidden="true"></div>
     <div class="lib-top">
       <button class="lib-back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to the well</span></button>
       <span class="lib-hint" aria-hidden="true"></span>
@@ -155,6 +170,10 @@ function build() {
     const now = performance.now();
     if (Math.abs(acc) > 60 && now - wheelT > 140) { select(active + Math.sign(acc)); acc = 0; wheelT = now; }
   }, { passive: false });
+  // the gold on the front cover answers to the mouse
+  row.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') track.querySelector('.slot.active')?.style.setProperty('--foil', `${Math.round(15 + (e.clientX / innerWidth) * 70)}%`);
+  });
   let sx = 0, down = false;
   row.addEventListener('pointerdown', (e) => { down = true; moved = false; sx = e.clientX; });
   addEventListener('pointermove', (e) => {
@@ -181,7 +200,7 @@ function fillShelf() {
     const slot = el('div', 'slot');
     slot.setAttribute('role', 'option');
     slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
-    slot.append(box(b, i));
+    slot.append(...footing(b, i), box(b, i));
     slot.addEventListener('click', () => { if (moved) return; i === active ? setView('details') : select(i); });
     track.append(slot);
   });
@@ -190,8 +209,8 @@ function fillShelf() {
     const f = el('div', 'slot filler');
     f.setAttribute('aria-hidden', 'true');
     f.dataset.k = k;
-    const bx = box({ title: '', year: '', color: FILL[Math.abs(k) % FILL.length] }, 20 + k);
-    f.append(bx);
+    const plain = { title: '', year: '', color: FILL[Math.abs(k) % FILL.length] };
+    f.append(...footing(plain, 20 + k), box(plain, 20 + k));
     return f;
   };
   for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
@@ -214,6 +233,7 @@ function layoutRow() {
   dlg.style.setProperty('--H', `${H}px`);
   const gap = 4;
   let x = 0, cx = 0;
+  const mid = [];
   let bi = 0;
   [...track.children].forEach((s) => {
     const isBook = !s.classList.contains('filler');
@@ -225,7 +245,16 @@ function layoutRow() {
     s.classList.toggle('active', face);
     if (isBook) s.setAttribute('aria-selected', face);
     if (face) cx = x + sw / 2;
+    mid.push(x + sw / 2);
     x += sw + gap;
+  });
+  // the lamp hangs over the chosen book: light falls away with distance from it, and each
+  // spine catches it on the side that faces it
+  const reach = Math.max(W * 1.15, row.clientWidth * 0.27);
+  [...track.children].forEach((s, k) => {
+    const d = (mid[k] - cx) / reach;
+    s.style.setProperty('--lit', (1 / (1 + Math.pow(Math.abs(d), 2.6))).toFixed(3));
+    s.style.setProperty('--side', Math.max(-1, Math.min(1, d * 1.6)).toFixed(3));
   });
   track.style.transform = `translateX(${row.clientWidth / 2 - cx}px)`;
   // the title rail keeps the chosen title in the middle
@@ -284,7 +313,8 @@ function buildTome() {
   const board = el('div', 'board');
   const spine = el('div', 'tspine');
   spine.append(el('span', 'st', b.title));
-  tome.append(board, spine);
+  tome.classList.toggle('hide', active % 2 === 1);
+  tome.append(board, spine, el('div', 'wad fore'), el('div', 'wad head'), el('div', 'wad tail'));
   leaves = [];
   for (let i = 0; i < list.length; i += 2) {
     const leaf = el('div', 'leaf');
@@ -315,9 +345,10 @@ function sizeTome() {
 
 function placeLeaves(moving = -1, angle = 0) {
   const n = leaves.length;
+  const shut = turned === 0 && moving < 0 ? 13 : 0;      // a closed book has a block of pages under its cover
   leaves.forEach((l, i) => {
     let a = i < turned ? -180 : 0;
-    let z = i < turned ? i * 0.6 : (n - i) * 0.6;
+    let z = (i < turned ? i * 0.6 : (n - i) * 0.6) + shut;
     if (i === moving) { a = angle; z = n * 0.6 + 2; }
     l.style.transform = `translateZ(${z}px) rotateY(${a}deg)`;
     l.style.setProperty('--s', Math.abs(Math.sin((a * Math.PI) / 180)).toFixed(3));
@@ -336,6 +367,8 @@ function placeLeaves(moving = -1, angle = 0) {
 function setSpin() {
   tome.style.setProperty('--rx', `${view === 'open' ? 18 : spin.x}deg`);
   tome.style.setProperty('--ry', `${view === 'open' ? 0 : spin.y}deg`);
+  // the sheen slides across the gold as the book turns under the lamp
+  tome.style.setProperty('--foil', `${Math.round(62 + spin.y * 1.3 + spin.x * 0.6)}%`);
 }
 
 function openTome() {

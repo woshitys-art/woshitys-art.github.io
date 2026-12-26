@@ -4,20 +4,17 @@
 // bottom a film projector throws slides onto the wall and a door on the left leads to the
 // art hallway.
 import {
-  WebGLRenderer, WebGLRenderTarget, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
+  WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
   PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry,
   TubeGeometry, ExtrudeGeometry, BufferGeometry, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
-  AdditiveBlending, NoBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, HalfFloatType, MathUtils, RepeatWrapping, Plane, ShaderChunk,
+  AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
+  BackSide, MathUtils, RepeatWrapping, Plane, ShaderChunk,
 } from 'three';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
-import { EffectComposer } from 'three-addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three-addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three-addons/postprocessing/ShaderPass.js';
+import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
 import { projects, books } from './data.js';
@@ -70,8 +67,6 @@ function startWell() {
 
   const canvas = document.getElementById('well');
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  const PIXELS = Math.min(devicePixelRatio, 2);
-  renderer.setPixelRatio(PIXELS);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -88,43 +83,6 @@ function startWell() {
   const camera = new PerspectiveCamera(55, 1, 0.05, 140);
   scene.environment = roomReflections(renderer);
   scene.environmentIntensity = 0.55;
-
-  // Post: bloom on what is brighter than a lit page (lens, LEDs, a highlighted slide), then
-  // one last pass for vignette, ACES and grain. The alpha channel says what to tone map:
-  // the room writes 1; slides write 0 and keep their exact colours, because ACES greys white pages.
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4 }));
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.55, 0.85);
-  Object.assign(bloom.blendMaterial, ADD_LIGHT);
-  composer.addPass(bloom);
-  const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.62 }, uGrain: { value: 0.026 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain; varying vec2 vUv;
-      float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      void main(){
-        vec4 c = texture2D(tDiffuse, vUv);
-        vec2 q = (vUv - 0.5) * vec2(1.0, 0.9);
-        vec3 raw = max(c.rgb, 0.0) * (1.0 - uVig * smoothstep(0.26, 0.78, length(q)));
-        vec3 room = raw;
-        #ifdef TONE_MAPPING
-          room = toneMapping(raw);
-        #endif
-        gl_FragColor = vec4(mix(min(raw, 1.0), room, clamp(c.a, 0.0, 1.0)), 1.0);
-        #include <colorspace_fragment>
-        float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-        float g = h(gl_FragCoord.xy + fract(uTime) * 517.0) + h(gl_FragCoord.xy * 0.71 + fract(uTime * 1.3) * 311.0) - 1.0;
-        gl_FragColor.rgb += g * uGrain * (1.0 - 0.75 * lum);
-      }`,
-  });
-  composer.addPass(grade);
-  // unlit pages: slides, dark monitors and the doorway
-  const screenMat = (map, color = 0xffffff, fog = true) => {
-    const m = new MeshBasicMaterial({ map, color, fog, blending: NoBlending });
-    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a = 0.0;'); };
-    m.customProgramCacheKey = () => 'screen';
-    return m;
-  };
 
   // deep, cool ambient fill; the warm and cold lights below do the modelling
   scene.add(new HemisphereLight(0x3d5075, 0x1a120b, 0.85));
@@ -829,50 +787,23 @@ function startWell() {
     if (pTarget === 0 && scrollY < 4 && touchY != null && touchY - e.touches[0].clientY > 30) { startFall(); touchY = null; }
   }, { passive: true });
 
-  // Quality steps down once if frames stay slow, and never back up, so it cannot flicker.
-  const QUALITY = [
-    { px: 1, bloom: true, steps: small ? 6 : 9, live: true },
-    { px: 0.75, bloom: true, steps: 6, live: false },
-    { px: 0.55, bloom: false, steps: 4, live: false },
-  ];
-  // ?quality=0, 1 or 2 pins a level, for checking how each one looks
-  const pinned = new URLSearchParams(location.search).get('quality');
-  let quality = pinned ? MathUtils.clamp(+pinned || 0, 0, 2) : 0;
-  const pace = { sum: 0, n: 0, hold: 0 };
-  function setQuality(q) {
-    quality = q;
-    bloom.enabled = QUALITY[q].bloom;
-    beam.material.defines.STEPS = QUALITY[q].steps; beam.material.needsUpdate = true;
-    resize();
-  }
-  function watchPace(ms, now) {
-    if (pinned || quality === 2 || ms > 1500) return;      // a long gap is a hidden tab, not a slow frame
-    if (!pace.hold) pace.hold = now + 1500;                // let the first uploads finish
-    if (now < pace.hold) return;
-    pace.sum += ms; pace.n++;
-    if (pace.n < 45 && (pace.sum < 2000 || pace.n < 4)) return;
-    const avg = pace.sum / pace.n;
-    pace.sum = pace.n = 0;
-    if (avg > 21) { setQuality(quality + 1); pace.hold = now + 1000; }
-  }
-
+  const finish = makeFinish(renderer, scene, camera, {
+    small,
+    onLevel(q) { beam.material.defines.STEPS = q === 0 && !small ? 9 : q < 2 ? 6 : 4; beam.material.needsUpdate = true; },
+    onResize(w, h, px) {
+      camera.aspect = w / h;
+      camera.fov = w < h ? 68 : 55;
+      camera.updateProjectionMatrix();
+      dust.material.uniforms.uPx.value = px / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2));
+    },
+  });
   function resize() {
-    const w = stage.clientWidth, h = stage.clientHeight;
-    // very large windows are drawn a little under full sharpness: 4.5 million pixels is plenty
-    renderer.setPixelRatio(Math.min(PIXELS, Math.sqrt(4.5e6 / (w * h))) * QUALITY[quality].px);
-    renderer.setSize(w, h, false);
-    const pr = renderer.getPixelRatio();
-    composer.setPixelRatio(pr);
-    composer.setSize(w, h);
-    bloom.setSize((w * pr) / 2, (h * pr) / 2);      // glow is soft anyway, so work at half size
-    dust.material.uniforms.uPx.value = (h * pr) / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2));
-    camera.aspect = w / h;
-    camera.fov = w < h ? 68 : 55;
-    camera.updateProjectionMatrix();
+    finish.resize(stage.clientWidth, stage.clientHeight);
     readScroll();
   }
   addEventListener('resize', resize);
-  setQuality(quality);
+  finish.start(stage.clientWidth, stage.clientHeight);
+  readScroll();
 
   // ---------- overlays ----------
   const hero = document.querySelector('.hero');
@@ -1036,7 +967,6 @@ function startWell() {
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
-    const before = last;
     const dtp = Math.min(0.25, (now - last) / 1000);   // the fall keeps time even on slow frames
     last = now;
     const visible = scrollY < fall.offsetTop + fall.offsetHeight;
@@ -1102,7 +1032,7 @@ function startWell() {
       // shadows are redrawn only when something that casts them has moved
       const moving = tapeFly || drag || flick > 0 || tapes.some((t) => t.userData.fly);
       if (moving) shelfSpot.shadow.needsUpdate = true;
-      if (moving || turned || (QUALITY[quality].live && pShown > 0.6 && beat % 2 === 0)) spot.shadow.needsUpdate = true;
+      if (moving || turned || (finish.level === 0 && pShown > 0.6 && beat % 2 === 0)) spot.shadow.needsUpdate = true;
       front.forEach((m) => {
         if (flying?.mesh === m) return;
         // the hovered screen comes forward off the wall
@@ -1117,10 +1047,8 @@ function startWell() {
       stepTapes(now);
       stepBook(now);
       stepFlying(now);
-      grade.uniforms.uTime.value = (now % 10000) / 1000;
-      composer.render();
-      watchPace(now - before, now);
-    }
+      finish.render(now);
+    } else finish.pause();
     requestAnimationFrame(frame);
   }
 
@@ -1130,10 +1058,7 @@ function startWell() {
     pTarget = 1; pShown = 1;
     document.documentElement.classList.add('falling');
   }
-  // build every shader before the first frame, so nothing stalls halfway down the fall
-  renderer.setRenderTarget(composer.readBuffer);
-  loads.push(renderer.compileAsync(scene, camera).catch(() => {}));
-  renderer.setRenderTarget(null);
+  loads.push(finish.compile());
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     readScroll();
     requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); });

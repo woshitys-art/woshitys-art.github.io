@@ -3,16 +3,15 @@
 // warm picture lights. Click a painting to step up to it, click again to see
 // it large.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, Group, PlaneGeometry,
-  BoxGeometry, CylinderGeometry, RingGeometry, MeshBasicMaterial, MeshStandardMaterial,
-  CanvasTexture, TextureLoader, SRGBColorSpace, Vector2, Vector3, Raycaster,
-  AmbientLight, HemisphereLight, PointLight, AdditiveBlending, BackSide, FrontSide,
-  DoubleSide, MathUtils, SpotLight, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator,
-  RepeatWrapping, TorusGeometry, Object3D,
+  WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, InstancedMesh, Group, Object3D, BufferGeometry,
+  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, RingGeometry, LatheGeometry, ExtrudeGeometry, Shape,
+  Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, TextureLoader, SRGBColorSpace,
+  Vector2, Vector3, Raycaster, HemisphereLight, PointLight, SpotLight, BackSide, FrontSide, DoubleSide, MathUtils,
+  ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
 } from 'three';
-import { RoomEnvironment } from 'three-addons/environments/RoomEnvironment.js';
-import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
-import { makePost } from './post.js';
+import { makeFinish, screenMat } from './post.js';
+import { makeShaft, makeDust } from './shaft.js';
+import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
 import { artworks } from './data.js';
 
 const root = document.documentElement;
@@ -62,82 +61,155 @@ function startHall() {
   ];
 
   const canvas = document.getElementById('hall-canvas');
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+  const small = Math.min(innerWidth, innerHeight) < 600;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TEX = small ? 256 : 512;
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   const scene = new Scene();
-  scene.background = new Color(0x0d1426);
-  scene.fog = new Fog(0x0d1426, 6, 26);
+  scene.background = new Color(0x070b14);
+  scene.fog = new Fog(0x070b14, 7, 30);
   const camera = new PerspectiveCamera(56, 1, 0.05, 80);
-  scene.add(new AmbientLight(0x9fb0d8, 0.6));
-  scene.add(new HemisphereLight(0x4a5f99, 0x1a1408, 0.45));
-  {
-    const pm = new PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.12;
-    pm.dispose();
-  }
-  const post = makePost(renderer, scene, camera, { strength: 0.4, threshold: 1, vignette: 0.5 });
+  scene.environment = hallReflections(renderer);
+  scene.environmentIntensity = 0.6;
+  scene.add(new HemisphereLight(0x5571a6, 0x3a2a1c, 1.7));
 
   const span = WALL_A - WALL_B;
   // three.js cylinders start at +z and turn towards +x; convert our angle (x = cos, z = sin)
   const cylStart = Math.PI / 2 - WALL_A;
-  const wallTex = plasterTex();
-  const wallMat = (side) => new MeshStandardMaterial({ color: 0xffffff, map: wallTex, roughness: 0.9, side });
-  const outer = new Mesh(new CylinderGeometry(RO, RO, H, 120, 1, true, cylStart, span), wallMat(BackSide));
-  outer.position.y = H / 2;
-  const inner = new Mesh(new CylinderGeometry(RI, RI, H, 90, 1, true, cylStart, span), wallMat(FrontSide));
-  inner.position.y = H / 2;
-  outer.receiveShadow = inner.receiveShadow = true;
-  scene.add(outer, inner);
-  // skirting and picture rail mouldings along both walls
-  const trim = new MeshStandardMaterial({ color: 0x2b2a2e, roughness: 0.45, metalness: 0.1 });
-  const brassRail = new MeshStandardMaterial({ color: 0xb8924c, roughness: 0.3, metalness: 0.9 });
-  for (const [rad, side] of [[RO - 0.03, BackSide], [RI + 0.03, FrontSide]]) {
-    const skirt = new Mesh(new CylinderGeometry(rad, rad, 0.18, 120, 1, true, cylStart, span), trim.clone());
-    skirt.material.side = side; skirt.position.y = 0.09; scene.add(skirt);
-    const dado = new Mesh(new CylinderGeometry(rad, rad, 0.05, 120, 1, true, cylStart, span), trim.clone());
-    dado.material.side = side; dado.position.y = 0.95; scene.add(dado);
-    const rail = new Mesh(new CylinderGeometry(rad - 0.01, rad - 0.01, 0.025, 120, 1, true, cylStart, span), brassRail.clone());
-    rail.material.side = side; rail.position.y = H - 0.55; scene.add(rail);
-  }
-  // a cove light running along the ceiling
-  for (const rad of [RO - 0.25, RI + 0.25]) {
-    const cove = new Mesh(new CylinderGeometry(rad, rad, 0.03, 120, 1, true, cylStart, span), new MeshBasicMaterial({ color: new Color(0xffd9a0).multiplyScalar(1.6), toneMapped: false, side: DoubleSide }));
-    cove.position.y = H - 0.08; scene.add(cove);
+  const DADO = 0.95;                          // height of the panelled lower wall
+  const ring = (r, h, y, mat, seg = 120) => {
+    const m = new Mesh(new CylinderGeometry(r, r, h, seg, 1, true, cylStart, span), mat);
+    m.position.y = y; scene.add(m); return m;
+  };
+  // a moulding swept along the wall: points are [distance from the wall, height]
+  const moulding = (wallR, into, pts, mat) => {
+    const m = new Mesh(new LatheGeometry(pts.map(([d, y]) => new Vector2(wallR + into * d, y)), 120, cylStart, span), mat);
+    scene.add(m); return m;
+  };
+
+  // ---------- walls: plaster above, panelling below, mouldings between ----------
+  const plasterSet = plaster(TEX), panelSet = panelling(TEX);
+  const tiled = (set, x, y) => { const o = { map: set.map.clone(), surf: set.surf.clone() }; o.map.repeat.set(x, y); o.surf.repeat.set(x, y); return o; };
+  const plasterMat = (x, y, side) => { const t = tiled(plasterSet, x, y); return new MeshStandardMaterial({ color: 0x7c93bd, map: t.map, bumpMap: t.surf, bumpScale: 1.3, roughnessMap: t.surf, roughness: 1, side }); };
+  const panelMat = (x, side) => { const t = tiled(panelSet, x, 1); return new MeshStandardMaterial({ color: 0x5d73a0, map: t.map, bumpMap: t.surf, bumpScale: 3, roughnessMap: t.surf, roughness: 1, side }); };
+  const trim = new MeshStandardMaterial({ color: 0x1a2136, emissive: 0x0b0806, roughness: 0.42, side: DoubleSide });
+  const railMat = new MeshStandardMaterial({ color: 0xb98a45, roughness: 0.34, metalness: 0.95, side: DoubleSide });
+  const plate = new MeshBasicMaterial({ color: 0x24170c });   // unlit: it sits right under the lamp and would burn out
+  const goldLine = new MeshBasicMaterial({ color: new Color(0.62, 0.33, 0.11), side: DoubleSide });
+  for (const [r, into, side] of [[RO, -1, BackSide], [RI, 1, FrontSide]]) {
+    const len = r * span;
+    ring(r, H - DADO, (H + DADO) / 2, plasterMat(Math.round(len / 3.2), 1.2, side)).receiveShadow = true;
+    ring(r + into * 0.02, DADO, DADO / 2, panelMat(Math.round(len / 1.15), side)).receiveShadow = true;
+    moulding(r, into, [[0, 0.2], [0.05, 0.18], [0.06, 0.14], [0.075, 0.12], [0.075, 0]], trim);                                   // skirting
+    moulding(r, into, [[0, DADO + 0.05], [0.05, DADO + 0.035], [0.07, DADO], [0.045, DADO - 0.03], [0.02, DADO - 0.06]], trim);   // chair rail
+    moulding(r, into, [[0, H - 0.3], [0.05, H - 0.27], [0.07, H - 0.2], [0.2, H - 0.14], [0.24, H - 0.08], [0.24, H - 0.03], [0, H]], trim);  // cornice
+    moulding(r, into, [[0.004, H - 0.62], [0.02, H - 0.61], [0.02, H - 0.59], [0.004, H - 0.58]], railMat);                        // picture rail
+    ring(r + into * 0.247, 0.034, H - 0.055, goldLine);                                                                              // cove light
   }
 
-  const floorTex = parquetTex();
-  const ringStart = WALL_B;  // with the y flip below, ring angle = our angle
-  const floor = new Mesh(new RingGeometry(RI, RO, 120, 1, ringStart, span), new MeshStandardMaterial({ map: floorTex, roughness: 0.42, metalness: 0.05, color: 0xb0a090 }));
+  // ---------- a vaulted ceiling, lit only where the cove light reaches ----------
+  const RISE = 1.25, HALF = (RO - RI) / 2;
+  const vaultAt = (k, out = 0) => [RC + (HALF + out) * Math.cos(k), H + (RISE + out) * Math.sin(k)];
+  const vaultPts = Array.from({ length: 25 }, (_, i) => new Vector2(...vaultAt((i / 24) * Math.PI)));
+  const vaultSkin = tiled(plasterSet, 7, 1.6);
+  const vault = new Mesh(new LatheGeometry(vaultPts, 120, cylStart, span), new MeshStandardMaterial({
+    color: 0x2b3f68, map: vaultSkin.map, bumpMap: vaultSkin.surf, bumpScale: 1.2, roughness: 0.95, side: DoubleSide,
+    emissive: 0xffffff, emissiveIntensity: 0.55,
+    // v runs from the outer wall over the crown to the inner wall
+    emissiveMap: canvasTex(4, 256, (g, w, h) => {
+      const l = g.createLinearGradient(0, 0, 0, h);
+      for (const [at, c] of [[0, '#8a5a2a'], [0.05, '#5e3d20'], [0.14, '#2b2119'], [0.3, '#121a2b'], [0.5, '#0a1120']]) { l.addColorStop(at, c); l.addColorStop(1 - at, c); }
+      g.fillStyle = l; g.fillRect(0, 0, w, h);
+    }),
+  }));
+  scene.add(vault);
+  // plaster ribs crossing the vault, each on a small bracket
+  {
+    const sh = new Shape();
+    for (let i = 0; i <= 20; i++) { const [x, y] = vaultAt((i / 20) * Math.PI, 0.02); i ? sh.lineTo(x, y) : sh.moveTo(x, y); }
+    for (let i = 20; i >= 0; i--) sh.lineTo(...vaultAt((i / 20) * Math.PI, -0.1));
+    const rib = new ExtrudeGeometry(sh, { depth: 0.13, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1, steps: 1 });
+    rib.translate(0, 0, -0.065);
+    const N = 11, ribs = new InstancedMesh(rib, new MeshStandardMaterial({ color: 0x2a3654, roughness: 0.75 }), N);
+    const o = new Object3D();
+    for (let i = 0; i < N; i++) { o.rotation.y = -(WALL_B + (span * (i + 0.5)) / N); o.updateMatrix(); ribs.setMatrixAt(i, o.matrix); }
+    ribs.frustumCulled = false;
+    scene.add(ribs);
+  }
+
+  // ---------- floor: waxed oak herringbone that mirrors the walls ----------
+  // Each floor pixel follows its mirrored view ray to whichever wall it meets and looks that spot
+  // up in a small painted copy of the wall: one or two texture reads instead of a second render.
+  const STRIP_H = 6;
+  const strips = ['outer', 'inner'].map(() => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
+  });
+  const oak = herringbone(TEX);
+  for (const t of [oak.map, oak.surf]) { t.repeat.set(12, 12); t.rotation = Math.PI / 4; }
+  const floorMat = new MeshStandardMaterial({ color: 0xc9b39a, map: oak.map, bumpMap: oak.surf, bumpScale: 0.22, roughnessMap: oak.surf, roughness: 1, side: DoubleSide });
+  floorMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uOuter = { value: strips[0] }; sh.uniforms.uInner = { value: strips[1] };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFl;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvFl = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vFl; uniform sampler2D uOuter, uInner;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        // light dies in the corner between floor and skirting
+        float rad = length(vFl.xz);
+        diffuseColor.rgb *= mix(0.35, 1.0, smoothstep(0.0, 0.55, min(${RO.toFixed(2)} - rad, rad - ${RI.toFixed(2)})));`)
+      .replace('#include <opaque_fragment>', `
+        vec3 eye = normalize(vFl - cameraPosition);
+        vec3 nW = inverseTransformDirection(normal, viewMatrix);
+        vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), nW * sign(nW.y), 0.3));
+        vec3 rr = reflect(eye, up);
+        float fa = max(dot(rr.xz, rr.xz), 1e-5), fb = dot(vFl.xz, rr.xz), rr2 = dot(vFl.xz, vFl.xz);
+        float dO = fb * fb - fa * (rr2 - ${(RO * RO).toFixed(2)}), dI = fb * fb - fa * (rr2 - ${(RI * RI).toFixed(2)});
+        float tO = (-fb + sqrt(max(0.0, dO))) / fa, tI = dI > 0.0 ? (-fb - sqrt(dI)) / fa : -1.0;
+        bool onInner = tI > 0.0 && tI < tO;
+        float ft = onInner ? tI : tO;
+        vec3 hit = vFl + rr * ft;
+        vec2 suv = vec2((atan(hit.z, hit.x) - (${WALL_B.toFixed(3)})) / ${span.toFixed(3)}, hit.y / ${STRIP_H.toFixed(1)});
+        float lod = clamp(0.8 + roughnessFactor * 3.6 + ft * 0.14, 0.0, 6.0);
+        // wax smears reflections along the line of sight, so average three heights
+        vec3 mirrored = vec3(0.0);
+        for (int i = -1; i <= 1; i++) {
+          vec2 p = clamp(suv + vec2(0.0, float(i) * 0.05 * (0.4 + roughnessFactor)), vec2(0.01), vec2(0.99));
+          mirrored += (onInner ? textureLod(uInner, p, lod).rgb : textureLod(uOuter, p, lod).rgb) / 3.0;
+        }
+        float fres = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-eye, up)), 5.0);
+        outgoingLight += mirrored * (fres * 1.3 * (1.0 - 0.7 * roughnessFactor));
+        #include <opaque_fragment>`);
+  };
+  const floor = new Mesh(new RingGeometry(RI, RO, 120, 1, WALL_B, span), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.scale.y = -1;  // flip so angles match x = cos, z = sin
-  floor.material.side = DoubleSide;
   floor.receiveShadow = true;
   scene.add(floor);
-  const ceil = new Mesh(new RingGeometry(RI, RO, 120, 1, ringStart, span), new MeshStandardMaterial({ color: 0x111a30, side: DoubleSide }));
-  ceil.rotation.x = -Math.PI / 2; ceil.scale.y = -1; ceil.position.y = H;
-  scene.add(ceil);
 
-  // end walls
+  // ---------- end walls ----------
   function endWall(th, withDoor) {
     const g = new Group();
     const w = RO - RI + 0.4;
-    const m = new Mesh(new PlaneGeometry(w, H), wallMat(DoubleSide));
-    m.position.y = H / 2;
+    const m = new Mesh(new PlaneGeometry(w, H + RISE + 0.1), plasterMat(1.6, 1.9, DoubleSide));
+    m.position.y = (H + RISE + 0.1) / 2;
+    m.receiveShadow = true;
     g.add(m);
     if (withDoor) {
-      const d = new Mesh(new PlaneGeometry(1.3, 2.5), new MeshBasicMaterial({ map: doorTex(), toneMapped: false, fog: false }));
+      const d = new Mesh(new PlaneGeometry(1.3, 2.5), screenMat(doorTex(), 0xffffff, false));
       d.position.set(0, 1.25, 0.02);
       d.userData.door = true;
       g.add(d);
-      const frame = new MeshStandardMaterial({ color: 0x8a6a2c, roughness: 0.5 });
-      for (const x of [-0.71, 0.71]) { const j = new Mesh(new BoxGeometry(0.1, 2.6, 0.12), frame); j.position.set(x, 1.3, 0.04); g.add(j); }
-      const l = new Mesh(new BoxGeometry(1.52, 0.1, 0.12), frame); l.position.set(0, 2.6, 0.04); g.add(l);
+      const frame = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.5 });
+      for (const x of [-0.72, 0.72]) { const j = new Mesh(new BoxGeometry(0.14, 2.64, 0.26), frame); j.position.set(x, 1.32, 0.06); g.add(j); }
+      const l = new Mesh(new BoxGeometry(1.66, 0.14, 0.3), frame); l.position.set(0, 2.57, 0.07); g.add(l);
     }
     g.position.set(Math.cos(th) * RC, 0, Math.sin(th) * RC);
     // face along the passage
@@ -148,30 +220,32 @@ function startHall() {
   endWall(WALL_A, false);
   const far = endWall(WALL_B, true);
   const farDoor = far.children.find((c) => c.userData.door);
-  const farLight = new PointLight(0xf2a33a, 6, 6, 1.6);
-  farLight.position.set(Math.cos(WALL_B + 0.06) * RC, 1.4, Math.sin(WALL_B + 0.06) * RC);
+  // the projector room's lamplight spills back in through the door
+  const farLight = new PointLight(0xffb066, 5, 6, 1.6);
+  farLight.position.set(Math.cos(WALL_B + 0.08) * RC, 1.3, Math.sin(WALL_B + 0.08) * RC);
   scene.add(farLight);
 
-  // paintings
+  // ---------- paintings ----------
   const loader = new TextureLoader();
-  const glowTex = tex(256, 512, (g, w, h) => {
-    const r = g.createRadialGradient(w / 2, h * 0.32, 0, w / 2, h * 0.32, w * 0.62);
-    r.addColorStop(0, 'rgba(255,205,130,0.85)');
-    r.addColorStop(0.4, 'rgba(255,190,110,0.28)');
-    r.addColorStop(1, 'rgba(255,190,110,0)');
-    g.fillStyle = r; g.fillRect(0, 0, w, h);
-    const fade = g.createLinearGradient(0, 0, 0, h);
-    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(0.5, 'rgba(0,0,0,0)'); fade.addColorStop(0.85, 'rgba(0,0,0,1)');
-    g.globalCompositeOperation = 'destination-out';
-    g.fillStyle = fade; g.fillRect(0, 0, w, h);
-  });
-  const frameMat = new MeshStandardMaterial({ color: 0xc19a4e, roughness: 0.32, metalness: 0.85, map: giltTex() });
-  const lampMat = new MeshStandardMaterial({ color: 0x9c7a34, roughness: 0.3, metalness: 0.8 });
-  const stepMat = new MeshStandardMaterial({ color: 0x1c1712, roughness: 0.5, metalness: 0.2 });
-  const matMat = new MeshStandardMaterial({ color: 0xece4d4, roughness: 0.95 });
-  const pickables = [];
-  const loads = [];
-  const stops = [];
+  const metal = steel(TEX);
+  const gilt = new MeshStandardMaterial({ color: 0xe0b260, map: metal.map, bumpMap: metal.surf, bumpScale: 0.35, roughnessMap: metal.surf, roughness: 0.72, metalness: 0.92, side: DoubleSide });
+  const slip = new MeshStandardMaterial({ color: 0x15110d, roughness: 0.55, metalness: 0.1 });
+  const lampMat = new MeshStandardMaterial({ color: 0x9a7436, map: metal.map, roughnessMap: metal.surf, roughness: 0.6, metalness: 0.95, side: DoubleSide });
+  const linen = leather(256).surf; linen.repeat.set(5, 5);
+  const matMat = new MeshStandardMaterial({ color: 0x9a917f, bumpMap: linen, bumpScale: 0.3, roughness: 0.95 });
+  // Paintings keep their own colours. The picture light is worked out per pixel: warm, a little
+  // stronger near the lamp, and capped under the bloom threshold, so white paper never burns out.
+  function museum(sh) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float side = abs(vMapUv.x - 0.5) * 2.0;
+      float wash = mix(0.6, 0.8, smoothstep(0.0, 1.0, vMapUv.y)) * (1.0 - 0.14 * side * side);
+      // the frame's lip shades the very top edge
+      wash *= mix(0.72, 1.0, smoothstep(1.0, 0.975, vMapUv.y));
+      outgoingLight *= wash * vec3(1.0, 0.955, 0.875);
+      #include <opaque_fragment>`);
+  }
+  const pickables = [], loads = [], stops = [], dusts = [], hung = [];
+  const seeds = mulberry(77);
   plan.forEach((p, idx) => {
     const a = p.art >= 0 ? artworks[p.art] : null;
     const aspect = a ? a.w / a.h : 0.78;
@@ -181,59 +255,83 @@ function startHall() {
     const r = p.wall === 'outer' ? RO - 0.02 : RI + 0.02;
     g.position.set(Math.cos(p.th) * r, 0, Math.sin(p.th) * r);
     if (p.wall === 'outer') g.lookAt(0, 0, 0); else g.lookAt(g.position.x * 2, 0, g.position.z * 2);
+    const part = (geo, mat, x, y, z, shadow = false) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; g.add(m); return m; };
 
-    const glow = new Mesh(new PlaneGeometry(w * 1.9, h * 1.9), new MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.85 }));
-    glow.position.set(0, PY + h * 0.2, 0.01);
-    glow.visible = false;   // the spot light does this now
-    g.add(glow);
-    // moulded frame: outer gilt bar, a dark inner step, then a linen mat around the work
-    const frame = new Mesh(new RoundedBoxGeometry(w + 0.3, h + 0.3, 0.09, 3, 0.03), frameMat);
-    frame.position.set(0, PY, 0.045);
-    frame.castShadow = true;
-    g.add(frame);
-    const step = new Mesh(new BoxGeometry(w + 0.2, h + 0.2, 0.1), stepMat);
-    step.position.set(0, PY, 0.05);
-    g.add(step);
-    const mat = new Mesh(new PlaneGeometry(w + 0.16, h + 0.16), matMat);
-    mat.position.set(0, PY, 0.101);
-    g.add(mat);
-    let face;
+    // carved gilt moulding, a dark slip inside it, then a linen mat around the work
+    part(frameGeo(w + 0.2, h + 0.2), gilt, 0, PY, 0, true).receiveShadow = true;
+    part(new BoxGeometry(w + 0.21, h + 0.21, 0.05), slip, 0, PY, 0.03);
+    part(new PlaneGeometry(w + 0.17, h + 0.17), matMat, 0, PY, 0.056).receiveShadow = true;
+    let map;
     if (a) {
-      const t = loader.load(a.src);
-      t.colorSpace = SRGBColorSpace;
-      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      map = loader.load(a.src, () => paintStrips());
+      map.colorSpace = SRGBColorSpace;
+      map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       loads.push(new Promise((res) => { const im = new Image(); im.onload = im.onerror = res; im.src = a.src; }));
-      face = new Mesh(new PlaneGeometry(w, h), new MeshStandardMaterial({ map: t, roughness: 0.75, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 }));
-    } else {
-      face = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: commissionTex(), toneMapped: false }));
-    }
-    face.position.set(0, PY, 0.103);
+    } else map = commissionTex();
+    const face = part(new PlaneGeometry(w, h), screenMat(map, 0xffffff, true, museum), 0, PY, 0.059);
     face.userData = { stop: idx };
-    g.add(face);
     pickables.push(face);
-    // picture light: wall plate, two arms, a brass hood with a glowing strip underneath
+
+    // picture light: wall plate, two arms, a brass hood with a soft strip underneath
     const lampW = Math.min(w * 0.6, 0.9);
-    const ly = PY + h / 2 + 0.28;
-    const plateM = new Mesh(new BoxGeometry(0.12, 0.08, 0.02), lampMat); plateM.position.set(0, ly - 0.02, 0.01); g.add(plateM);
-    for (const sx of [-0.25, 0.25]) {
-      const arm = new Mesh(new CylinderGeometry(0.008, 0.008, 0.26, 8), lampMat);
-      arm.rotation.x = Math.PI / 2 - 0.35; arm.position.set(sx * lampW, ly + 0.03, 0.13); g.add(arm);
-    }
-    const hood = new Mesh(new CylinderGeometry(0.045, 0.045, lampW, 24, 1, false, Math.PI, Math.PI), lampMat);
-    hood.rotation.z = Math.PI / 2; hood.position.set(0, ly + 0.06, 0.26); g.add(hood);
-    const strip = new Mesh(new PlaneGeometry(lampW * 0.95, 0.02), new MeshBasicMaterial({ color: new Color(0xffe0b0).multiplyScalar(2.2), toneMapped: false }));
-    strip.rotation.x = Math.PI / 2; strip.position.set(0, ly + 0.035, 0.26); g.add(strip);
+    const ly = PY + h / 2 + 0.3;
+    part(new BoxGeometry(0.14, 0.09, 0.02), plate, 0, ly - 0.02, 0.01);
+    for (const sx of [-0.25, 0.25]) part(new CylinderGeometry(0.008, 0.008, 0.26, 8), lampMat, sx * lampW, ly + 0.03, 0.13).rotation.x = Math.PI / 2 - 0.35;
+    part(new CylinderGeometry(0.045, 0.045, lampW, 24, 1, false, Math.PI, Math.PI), lampMat, 0, ly + 0.06, 0.26).rotation.z = Math.PI / 2;
+    part(new PlaneGeometry(lampW * 0.92, 0.05), new MeshBasicMaterial({ color: new Color(1.05, 0.78, 0.48) }), 0, ly + 0.05, 0.268).rotation.x = Math.PI / 2 - 0.55;
     scene.add(g);
     g.updateMatrixWorld(true);
-    const sp = new SpotLight(0xffc98f, 15, 6, 0.6, 0.7, 1.6);
-    sp.position.copy(g.localToWorld(new Vector3(0, ly + 0.02, 0.32)));
-    sp.target.position.copy(g.localToWorld(new Vector3(0, PY - 0.2, 0)));
+    // The lamp's light is thrown from a little further out than the lamp itself: at the real
+    // distance the top of the frame would burn white
+    const sp = new SpotLight(0xffab62, 19, 7.5, 0.86, 1, 1.3);
+    sp.position.copy(g.localToWorld(new Vector3(0, ly + 0.45, 1.15)));
+    sp.target.position.copy(g.localToWorld(new Vector3(0, PY - 0.35, 0)));
     sp.castShadow = true;
     sp.shadow.mapSize.set(512, 512);
-    sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.02; sp.shadow.radius = 4;
+    sp.shadow.bias = -0.0006; sp.shadow.normalBias = 0.015; sp.shadow.radius = 5;
+    sp.shadow.autoUpdate = false; sp.shadow.needsUpdate = true;       // nothing here ever moves
     scene.add(sp, sp.target);
+    // dust, only in the cone below the lamp
+    const cone = makeShaft({ noise: null, color: 0xffc78c, power: 0, mouth: 0.3, radius: RO, floorY: 0 });
+    cone.set(g.localToWorld(new Vector3(0, ly + 0.03, 0.27)),
+      [[-1, 0.12], [1, 0.12], [1, 1.25], [-1, 1.25]].map(([x, z]) => g.localToWorld(new Vector3(x * w * 0.62, 0.55, z))), 1);
+    const motes = makeDust(cone, small ? 34 : 70, seeds, 0.0062);
+    motes.material.uniforms.uGain.value = 1.5;
+    scene.add(motes);
+    dusts.push({ cone, motes });
+    hung.push({ p, w, h, map, ly });
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
   });
+
+  // what the floor mirrors: each wall unrolled, with its lamps, paintings and gold line
+  function paintStrips() {
+    ['outer', 'inner'].forEach((wall, k) => {
+      const c = strips[k].image, g = c.getContext('2d'), W = c.width, Hh = c.height, r = k ? RI : RO;
+      const X = (th) => ((th - WALL_B) / span) * W, Y = (y) => Hh - (y / STRIP_H) * Hh, mx = W / (r * span), my = Hh / STRIP_H;
+      const l = g.createLinearGradient(0, 0, 0, Hh);
+      l.addColorStop(0, '#0a0e18'); l.addColorStop(1 - H / STRIP_H, '#3a2817'); l.addColorStop(1 - H / STRIP_H + 0.08, '#101a2e'); l.addColorStop(0.8, '#0e1628'); l.addColorStop(1, '#05070c');
+      g.fillStyle = l; g.fillRect(0, 0, W, Hh);
+      hung.filter((o) => o.p.wall === wall).forEach(({ p, w, h, map, ly }) => {
+        const x = X(p.th), pool = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+        pool.addColorStop(0, 'rgba(226,150,84,.62)'); pool.addColorStop(0.5, 'rgba(150,96,56,.26)'); pool.addColorStop(1, 'rgba(120,80,50,0)');
+        g.save(); g.translate(x, Y(PY + 0.35)); g.scale(w * mx * 1.05, h * my * 1.1); g.fillStyle = pool; g.fillRect(-1, -1, 2, 2); g.restore();
+        g.fillStyle = '#8a642c'; g.fillRect(x - ((w + 0.5) / 2) * mx, Y(PY + (h + 0.5) / 2), (w + 0.5) * mx, (h + 0.5) * my);
+        if (map.image?.width) {
+          // on the inner wall, left to right runs against our angle
+          g.save(); g.translate(x, Y(PY)); g.scale(wall === 'inner' ? -1 : 1, 1); g.globalAlpha = 0.85;
+          g.drawImage(map.image, (-w / 2) * mx, (-h / 2) * my, w * mx, h * my); g.restore();
+        }
+        g.fillStyle = '#ffd9a0'; g.fillRect(x - 0.4 * mx, Y(ly + 0.06), 0.8 * mx, 3);
+      });
+      g.fillStyle = '#ffcf8a'; g.fillRect(0, Y(H - 0.02), W, 4);
+      // the lit door at the far end
+      const d = g.createLinearGradient(0, 0, W * 0.07, 0);
+      d.addColorStop(0, 'rgba(255,170,90,.55)'); d.addColorStop(1, 'rgba(255,170,90,0)');
+      g.fillStyle = d; g.fillRect(0, Y(2.6), W * 0.07, Hh - Y(2.6));
+      strips[k].needsUpdate = true;
+    });
+  }
+  paintStrips();
 
   // ---------- camera ----------
   const portrait = () => innerWidth < innerHeight;
@@ -244,14 +342,22 @@ function startHall() {
       ? { th: s.th, r: RO - d, yaw: Math.PI / 2, y: PY - 0.05, pitch: 0 }
       : { th: s.th, r: RI + d, yaw: -Math.PI / 2, y: PY - 0.05, pitch: 0 };
   }
+  const mouse = { x: 0, y: 0 }, drift = { x: 0, y: 0 }, side = new Vector3();
+  if (!reduce) addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1;
+  }, { passive: true });
   // yaw 0 looks along the passage, +pi/2 at the outer wall (right), -pi/2 at the inner wall (left)
   function apply(p) {
     const pos = new Vector3(Math.cos(p.th) * p.r, p.y, Math.sin(p.th) * p.r);
     const t = new Vector3(Math.sin(p.th), 0, -Math.cos(p.th));
     const n = new Vector3(Math.cos(p.th), 0, Math.sin(p.th));
     const dir = t.multiplyScalar(Math.cos(p.yaw)).add(n.multiplyScalar(Math.sin(p.yaw)));
-    camera.position.copy(pos);
-    camera.lookAt(pos.x + dir.x, pos.y + dir.y + p.pitch, pos.z + dir.z);
+    // a few centimetres of drift with the mouse, always looking at the same point
+    side.set(-dir.z, 0, dir.x);
+    camera.position.copy(pos).addScaledVector(side, drift.x * 0.12);
+    camera.position.y -= drift.y * 0.05;
+    camera.lookAt(pos.x + dir.x * 5, pos.y + (dir.y + p.pitch) * 5, pos.z + dir.z * 5);
   }
 
   let target = TH_START - 0.1, th = TH_START + 0.12;
@@ -274,7 +380,6 @@ function startHall() {
   }
 
   // ---------- input ----------
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (mode === 'focus') { stepBack(); return; }
@@ -367,7 +472,7 @@ function startHall() {
       nowTitle.textContent = s.title;
       openBtn.hidden = false;
       openBtn.textContent = s.art >= 0 ? 'View it large' : 'Email me about a commission';
-      hintA.textContent = 'Click the painting again to view it large.';
+      hintA.textContent = s.art >= 0 ? 'Click the painting again to view it large.' : 'Click the frame again to email me.';
       hintB.textContent = 'Esc or click away to step back.';
       lastNear = -2;
     } else {
@@ -386,16 +491,19 @@ function startHall() {
     nowTitle.textContent = best >= 0 ? stops[best].title : (th < TH_END + 0.05 ? 'The door back to the well' : '');
   }
 
-  function resize() {
-    const w = hall.clientWidth, h = hall.clientHeight;
-    renderer.setSize(w, h, false);
-    post.setSize(w, h);
-    camera.aspect = w / h;
-    camera.fov = w < h ? 84 : 66;
-    camera.updateProjectionMatrix();
-  }
-  addEventListener('resize', resize);
-  resize();
+  const finish = makeFinish(renderer, scene, camera, {
+    small, vignette: 0.55,
+    onLevel(q) { dusts.forEach(({ motes }) => { motes.visible = q < 2; }); },
+    onResize(w, h, px) {
+      camera.aspect = w / h;
+      camera.fov = w < h ? 84 : 66;
+      camera.updateProjectionMatrix();
+      dusts.forEach(({ motes }) => { motes.material.uniforms.uPx.value = px / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)); });
+    },
+  });
+  addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
+  finish.start(hall.clientWidth, hall.clientHeight);
+  loads.push(finish.compile());
 
   let last = performance.now();
   function frame(now) {
@@ -416,10 +524,15 @@ function startHall() {
         th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
         pose = walkPose(th);
       }
+      if (!drag) {
+        const k = 1 - Math.exp(-dt / 0.45);
+        drift.x += (mouse.x - drift.x) * k; drift.y += (mouse.y - drift.y) * k;
+      }
+      dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
       apply(pose);
       nearUI();
-      post.render(now);
-    }
+      finish.render(now);
+    } else finish.pause();
     requestAnimationFrame(frame);
   }
 
@@ -429,32 +542,34 @@ function startHall() {
   });
 
   // ---------- textures ----------
-  function tex(w, h, paint) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    paint(c.getContext('2d'), w, h);
-    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
-  }
+  // the lamplit room you came from, just suggested
   function doorTex() {
-    return tex(128, 256, (g, w, h) => {
+    return canvasTex(256, 512, (g, w, h) => {
       const l = g.createLinearGradient(0, 0, 0, h);
-      l.addColorStop(0, '#1a1208'); l.addColorStop(0.55, '#6b4316'); l.addColorStop(1, '#f2a33a');
+      l.addColorStop(0, '#160d06'); l.addColorStop(0.5, '#54300f'); l.addColorStop(0.8, '#a4642a'); l.addColorStop(1, '#4a2a10');
       g.fillStyle = l; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(12,6,2,.45)';
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(w * 0.34, h * 0.3); g.lineTo(w * 0.34, h * 0.74); g.lineTo(0, h); g.fill();
+      g.beginPath(); g.moveTo(w, 0); g.lineTo(w * 0.66, h * 0.3); g.lineTo(w * 0.66, h * 0.74); g.lineTo(w, h); g.fill();
+      const m = g.createRadialGradient(w / 2, h * 0.5, 0, w / 2, h * 0.5, h * 0.4);
+      m.addColorStop(0, 'rgba(255,220,160,.8)'); m.addColorStop(0.35, 'rgba(255,176,96,.32)'); m.addColorStop(1, 'rgba(255,160,80,0)');
+      g.fillStyle = m; g.fillRect(0, 0, w, h);
     });
   }
   function commissionTex() {
-    const t = tex(512, 660, (g, w, h) => {
+    const t = canvasTex(400, 512, (g, w, h) => {
       g.fillStyle = '#16213c'; g.fillRect(0, 0, w, h);
       g.strokeStyle = 'rgba(237,230,216,0.35)'; g.lineWidth = 3; g.setLineDash([14, 10]);
-      g.strokeRect(36, 36, w - 72, h - 72);
+      g.strokeRect(28, 28, w - 56, h - 56);
       g.setLineDash([]);
       g.fillStyle = '#ede6d8'; g.textAlign = 'center';
-      g.font = '700 64px "Big Shoulders", sans-serif';
-      g.fillText('THIS FRAME', w / 2, h / 2 - 50);
-      g.fillText('IS EMPTY', w / 2, h / 2 + 14);
-      g.font = '400 26px "Plex", sans-serif';
+      g.font = '700 50px "Big Shoulders", sans-serif';
+      g.fillText('THIS FRAME', w / 2, h / 2 - 40);
+      g.fillText('IS EMPTY', w / 2, h / 2 + 12);
+      g.font = '400 21px "Plex", sans-serif';
       g.fillStyle = 'rgba(237,230,216,0.75)';
-      g.fillText('Commissions are open.', w / 2, h / 2 + 76);
-      g.fillText('Click to email me.', w / 2, h / 2 + 112);
+      g.fillText('Commissions are open.', w / 2, h / 2 + 60);
+      g.fillText('Click to email me.', w / 2, h / 2 + 88);
     });
     document.fonts.ready.then(() => {
       // redraw once the fonts have arrived
@@ -465,60 +580,42 @@ function startHall() {
   }
 }
 
-// ---------- surface textures ----------
-function rand(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function surface(w, h, paint, rx = 1, ry = 1) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  paint(c.getContext('2d'), w, h);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
+// ---------- shared pieces ----------
+// what the gilt sees: dark walls, warm lamps on both sides, a gold line high up
+function hallReflections(renderer) {
+  const s = new Scene();
+  s.background = new Color(0x060a14);
+  const panel = (w, h, color, power, a, y, r = 5) => {
+    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power), side: DoubleSide }));
+    m.position.set(Math.cos(a) * r, y, Math.sin(a) * r); m.lookAt(0, y * 0.5, 0); s.add(m);
+  };
+  for (let i = 0; i < 6; i++) { panel(1.5, 1, 0xffc68a, 2.6, i * 1.05, 0.9); panel(2.4, 0.12, 0xffd39a, 4, i * 1.05 + 0.5, 3.2); }
+  const floor = new Mesh(new CircleGeometry(5, 24), new MeshBasicMaterial({ color: 0x24160c }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.3; s.add(floor);
+  const pm = new PMREMGenerator(renderer);
+  const t = pm.fromScene(s, 0.03).texture;
+  pm.dispose();
   return t;
 }
-// deep blue plaster over dark panelling, wrapped once round the curve
-function plasterTex() {
-  const r = rand(3);
-  return surface(2048, 512, (g, w, h) => {
-    const dado = h * (1 - 0.95 / 4.8);
-    g.fillStyle = '#263559'; g.fillRect(0, 0, w, dado);
-    for (let i = 0; i < 1800; i++) {
-      const x = r() * w, y = r() * dado, s = 6 + r() * 30;
-      g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '0,0,0'},${0.015 + r() * 0.03})`;
-      g.beginPath(); g.ellipse(x, y, s, s * 0.6, r() * 3, 0, Math.PI * 2); g.fill();
+
+// a mitred picture frame: one carved profile swept round the rectangle w by h
+function frameGeo(w, h) {
+  // [distance outwards from the opening, height off the wall]
+  const P = [[0, 0.05], [0.012, 0.072], [0.03, 0.066], [0.045, 0.074], [0.075, 0.108], [0.1, 0.118], [0.122, 0.108], [0.135, 0.084], [0.15, 0.078], [0.162, 0.05], [0.165, 0]];
+  const pos = [], uv = [];
+  const corner = (i, d) => { const x = i === 0 || i === 3 ? -1 : 1, y = i < 2 ? 1 : -1; return [x * (w / 2 + d), y * (h / 2 + d)]; };
+  for (let s = 0; s < 4; s++) {
+    for (let k = 0; k < P.length - 1; k++) {
+      const [d0, z0] = P[k], [d1, z1] = P[k + 1];
+      const a = corner(s, d0), b = corner((s + 1) % 4, d0), c = corner((s + 1) % 4, d1), d = corner(s, d1);
+      const len = s % 2 ? h : w, v0 = k / P.length, v1 = (k + 1) / P.length;
+      pos.push(...a, z0, ...c, z1, ...b, z0, ...a, z0, ...d, z1, ...c, z1);
+      uv.push(0, v0, len, v1, len, v0, 0, v0, 0, v1, len, v1);
     }
-    g.fillStyle = '#18213a'; g.fillRect(0, dado, w, h - dado);
-    for (let x = 0; x < w; x += 128) {
-      g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2; g.strokeRect(x + 14, dado + 14, 100, h - dado - 34);
-      g.strokeStyle = 'rgba(0,0,0,.35)'; g.strokeRect(x + 16, dado + 16, 100, h - dado - 34);
-    }
-  }, 3, 1);
-}
-// oak parquet in a herringbone
-function parquetTex() {
-  const r = rand(9);
-  return surface(512, 512, (g, w, h) => {
-    g.fillStyle = '#5a3f26'; g.fillRect(0, 0, w, h);
-    const L = 128, W = 32;
-    for (let row = -4; row < 20; row++) {
-      for (let col = -2; col < 12; col++) {
-        const x = col * W * 2 + (row % 2) * 0, y = row * W;
-        for (const dir of [0, 1]) {
-          g.save();
-          g.translate(x + (dir ? W : 0), y + col * W);
-          g.rotate(dir ? -Math.PI / 4 : Math.PI / 4);
-          const v = 70 + Math.floor(r() * 40);
-          g.fillStyle = `rgb(${v + 40},${v + 12},${v - 20})`;
-          g.fillRect(0, 0, L, W - 2);
-          for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(40,20,8,${0.08 + r() * 0.12})`; g.fillRect(0, 3 + r() * (W - 8), L, 1); }
-          g.restore();
-        }
-      }
-    }
-  }, 14, 3);
-}
-function giltTex() {
-  const r = rand(17);
-  return surface(128, 128, (g, w, h) => {
-    g.fillStyle = '#d8b46a'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,240,200' : '80,50,10'},${r() * 0.18})`; g.fillRect(r() * w, r() * h, 2 + r() * 4, 1 + r() * 2); }
-  }, 2, 2);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
 }

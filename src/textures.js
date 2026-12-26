@@ -262,3 +262,53 @@ export function contact(spots, size = 256) {
     }
   });
 }
+
+// one painted wall panel per tile: a flat field inside a raised moulding
+export function panelling(size) {
+  const broad = perlin(size, 3, 3, 3, 191), brush = perlin(size, 48, 3, 2, 192);
+  const surfAt = (i) => {
+    const x = (i % size) / size, y = Math.floor(i / size) / size;
+    const e = Math.min(x, 1 - x, y * 1.1, (1 - y) * 0.9);     // distance to the tile's edge
+    const t = (e - 0.1) / 0.05;                                // the moulding sits here
+    return t < 0 ? 0.62 : t > 1 ? 0.5 : 0.62 + Math.sin(t * Math.PI) * 0.3 - t * 0.12;
+  };
+  return {
+    map: pixels(size, (i, c) => {
+      const s = surfAt(i), v = 138 + broad[i] * 30 + brush[i] * 12 + (s - 0.56) * 90;
+      c[0] = v * 0.97; c[1] = v; c[2] = v * 1.04;
+    }, true),
+    surf: pixels(size, (i, c) => {
+      c[0] = 255 * clamp01(surfAt(i) + brush[i] * 0.03); c[1] = 255 * clamp01(0.52 + broad[i] * 0.2 + brush[i] * 0.1); c[2] = 255;
+    }, false),
+  };
+}
+
+// oak blocks in a herringbone, waxed: every block its own tone, thin dark joints
+export function herringbone(size) {
+  const K = 4, CELLS = 16, cell = size / CELLS;                // a block is 4 cells long, 1 wide
+  const grain = perlin(size, 4, 96, 3, 201), wear = perlin(size, 3, 3, 3, 202), rnd = mulberry(203);
+  const tone = Float32Array.from({ length: CELLS * CELLS * 2 }, () => rnd());
+  const at = (i) => {
+    const px = i % size, py = Math.floor(i / size), x = Math.floor(px / cell), y = Math.floor(py / cell);
+    const d = ((x - y) % (2 * K) + 2 * K) % (2 * K);
+    const flat = d < K;                                         // lies along x, otherwise along y
+    const x0 = flat ? (x - d + CELLS) % CELLS : x, y0 = flat ? y : (y - (2 * K - 1 - d) + CELLS) % CELLS;
+    const along = flat ? d * cell + (px % cell) : (2 * K - 1 - d) * cell + (py % cell), across = flat ? py % cell : px % cell;
+    const joint = Math.min(across, cell - 1 - across, along, K * cell - 1 - along);
+    const id = (y0 * CELLS + x0) * 2 + (flat ? 0 : 1);
+    // slide the grain about so no two blocks share it
+    const gx = Math.floor(along + tone[id] * size) % size, gy = Math.floor(across * 1.4 + tone[(id + 7) % tone.length] * size) % size;
+    return [tone[id], joint / (size / 512), grain[gy * size + gx]];
+  };
+  return {
+    map: pixels(size, (i, c) => {
+      const [t, j, g] = at(i), v = (0.62 + t * 0.34 + g * 0.3 + wear[i] * 0.1) * (j < 1 ? 0.45 : j < 2 ? 0.82 : 1);
+      c[0] = 138 * v; c[1] = 108 * v; c[2] = 78 * v;
+    }, true),
+    surf: pixels(size, (i, c) => {
+      const [t, j, g] = at(i);
+      c[0] = 255 * clamp01(0.6 + (t - 0.5) * 0.12 + g * 0.2 - (j < 1.5 ? 0.35 : 0));
+      c[1] = 255 * clamp01(0.3 + wear[i] * 0.2 + t * 0.08 - g * 0.12 + (j < 1.5 ? 0.35 : 0)); c[2] = 255;
+    }, false),
+  };
+}
