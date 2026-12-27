@@ -1,5 +1,5 @@
-// Arched windows in the outer wall of the hallway, in pairs, and the moonlight that comes
-// through them. No real lights are added: the wall is cut, the floor works out for each pixel
+// Tall arched windows in the outer wall of the hallway, one between each two paintings, and the
+// moonlight that comes through them. No real lights are added: the wall is cut, the floor works out for each pixel
 // whether it can see the moon through a pane, and the paintings are never touched.
 import {
   BoxGeometry, BufferGeometry, Color, DstAlphaFactor, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, MathUtils,
@@ -11,18 +11,18 @@ import { canvasTex, hazeNoise } from './textures.js';
 
 // one window, in metres. The opening narrows from the wall to the glass, so the glass shows
 // even from well to the side. Both arches share the same centre, at SPRING.
-const OPEN = 0.42, GLASS = 0.3, SPRING = 3.68, SILL = 1.15, GLASS_SILL = 1.25, DEPTH = 0.36;
-const APART = 1.35;                       // between the two windows of a pair
-const BARS = [1.86, 2.47, 3.08, SPRING];  // heights of the cross bars
-const BAR = 0.013;                        // half the thickness of a bar
+const OPEN = 1.1, GLASS = 0.95, SPRING = 3.0, SILL = 1.15, GLASS_SILL = 1.25, DEPTH = 0.36;
+const BARS = [1.83, 2.415, SPRING];       // heights of the cross bars
+const FAN = GLASS / 2;                    // side bars, and the small arch they carry in the round top
+const BAR = 0.015;                        // half the thickness of a bar
 // where the light goes for every metre it falls: along the wall towards the entrance, and
 // out across the floor. The flat angle ends the pool short of the opposite wall.
 const ALONG = 0.36, ACROSS = 0.98;
 const MOON = 0x8cb4f0;
 
-/** The middle of each free stretch between two neighbouring frames that has room for a pair. */
+/** The middle of each free stretch between two neighbouring frames that has room for a window. */
 export function findBays(frames, radius) {
-  const need = APART + 2 * OPEN + 2 * 0.45;
+  const need = 2 * OPEN + 2 * 0.45;
   return frames.slice(1).flatMap((b, i) => {
     const a = frames[i], from = a.th - (a.w / 2 + 0.27) / radius, to = b.th + (b.w / 2 + 0.27) / radius;
     return (from - to) * radius >= need ? [(from + to) / 2] : [];
@@ -32,12 +32,11 @@ export function findBays(frames, radius) {
 const glsl = (n) => n.toFixed(4);
 
 export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim, seeds, start }) {
-  const list = [...bays], NB = list.length, half = APART / 2 / radius;
-  const windows = list.flatMap((th) => [th + half, th - half]);
+  const windows = [...bays], NB = windows.length;
 
   // shared by the wall and the floor: which window a point belongs to, and the shape of its panes
   const SHAPE = `
-    const float MOON_AT[${NB}] = float[${NB}](${list.map(glsl).join(', ')});
+    const float MOON_AT[${NB}] = float[${NB}](${windows.map(glsl).join(', ')});
     float moonAngle(vec2 p) { return mod(atan(p.y, p.x) - (${glsl(start)}) + 0.3, 6.28319) - 0.3 + (${glsl(start)}); }
     float moonBay(float a) {
       float best = MOON_AT[0];
@@ -56,7 +55,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWall;${SHAPE}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           float wa = moonAngle(vWall.xz);
-          float wx = abs(abs(wa - moonBay(wa)) - ${glsl(half)}) * ${glsl(radius)};
+          float wx = (wa - moonBay(wa)) * ${glsl(radius)};
           if (moonArch(vec2(wx, vWall.y), ${glsl(OPEN + 0.012)}, ${glsl(SILL - 0.012)}) < 0.0) discard;`);
     };
   }
@@ -72,14 +71,9 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
         // how much moon reaches this point of the floor: 1 inside a pane, 0 in the shadow of a bar
         float moonPool(vec3 p) {
           float a = moonAngle(p.xz), bay = moonBay(a - 0.7 / ${glsl(radius)});
-          // rough position first, to know which window of the pair to follow back
           vec2 c = vec2(cos(bay), sin(bay));
           vec2 q = vec2(dot(p.xz, vec2(-c.y, c.x)), ${glsl(radius)} - dot(p.xz, c));
           float y = (q.y + ${glsl(DEPTH)}) / ${glsl(ACROSS)};
-          float th = bay + (q.x - y * ${glsl(ALONG)} > 0.0 ? 1.0 : -1.0) * ${glsl(half)};
-          c = vec2(cos(th), sin(th));
-          q = vec2(dot(p.xz, vec2(-c.y, c.x)), ${glsl(radius)} - dot(p.xz, c));
-          y = (q.y + ${glsl(DEPTH)}) / ${glsl(ACROSS)};
           vec2 w = vec2(q.x - y * ${glsl(ALONG)}, y);
           moonDir = normalize(vec3(-c.x * -${glsl(ACROSS)} + c.y * ${glsl(ALONG)}, 1.0, -c.y * -${glsl(ACROSS)} - c.x * ${glsl(ALONG)}));
           // the edge softens a little with the distance the light has travelled, never below a pixel
@@ -88,8 +82,15 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
           float d = moonArch(w, ${glsl(GLASS)}, ${glsl(SILL + DEPTH / ACROSS)});
           float lit = 1.0 - smoothstep(-b, b, d);
           float thin = ${glsl(BAR)};
-          float bars = smoothstep(thin - b, thin + b, abs(w.x));
-          ${BARS.map((y) => `bars *= smoothstep(thin - b, thin + b, abs(w.y - ${glsl(y)}));`).join('\n          ')}
+          #define MOON_BAR(d) smoothstep(thin - b, thin + b, abs(d))
+          float bars = MOON_BAR(w.x);
+          vec2 f = vec2(abs(w.x), w.y - ${glsl(SPRING)});
+          if (f.y < 0.0) bars *= MOON_BAR(f.x - ${glsl(FAN)});
+          else {
+            bars *= MOON_BAR(length(f) - ${glsl(FAN)});
+            if (length(f) > ${glsl(FAN)}) bars *= MOON_BAR((f.x - f.y) * 0.7071);
+          }
+          ${BARS.map((y) => `bars *= MOON_BAR(w.y - ${glsl(y)});`).join('\n          ')}
           return lit * bars * mix(1.0, 0.72, smoothstep(1.4, 4.0, y));
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -99,7 +100,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
         {
           vec3 cool = vec3(${new Color(MOON).toArray().map(glsl).join(', ')});
           float wood = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          outgoingLight += moonlit * cool * (mix(diffuseColor.rgb, vec3(wood), 0.7) * 2.6
+          outgoingLight += moonlit * cool * (mix(diffuseColor.rgb, vec3(wood), 0.7) * 2.2
             + 0.5 * pow(max(0.0, dot(rr, moonDir)), 14.0) + mirrored * fres * 0.8);
         }
         #include <opaque_fragment>`);
@@ -116,7 +117,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
     return m;
   };
   // outline from the lower left corner, over the arch, to the lower right one
-  const outline = (w, sill, n = 20) => [[-w, sill], ...Array.from({ length: n + 1 }, (_, i) => {
+  const outline = (w, sill, n = 40) => [[-w, sill], ...Array.from({ length: n + 1 }, (_, i) => {
     const a = Math.PI - (i / n) * Math.PI; return [Math.cos(a) * w, SPRING + Math.sin(a) * w];
   }), [w, sill]];
   const arch = (Kind, w, sill) => { const s = new Kind(); outline(w, sill).forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); s.closePath(); return s; };
@@ -164,9 +165,13 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
     band(GLASS + 0.03, GLASS_SILL - 0.03, GLASS - 0.012, GLASS_SILL + 0.012, 0.06, -DEPTH - 0.01),
     bar(BAR * 2, SPRING + GLASS - GLASS_SILL, 0, (SPRING + GLASS + GLASS_SILL) / 2),
     ...BARS.map((y) => bar(GLASS * 2, BAR * 2, 0, y)),
+    ...[-1, 1].map((s) => bar(BAR * 2, SPRING - GLASS_SILL, s * FAN, (SPRING + GLASS_SILL) / 2)),
+    // the fan in the round top: a small arch, and a ray to each side of the middle bar
+    band(FAN + BAR, SPRING, FAN - BAR, SPRING + 0.001, 0.045, -DEPTH - 0.0025),
+    ...[-1, 1].map((s) => new BoxGeometry(BAR * 2, GLASS - FAN, 0.045).toNonIndexed().translate(0, (GLASS + FAN) / 2, 0).rotateZ(-s * Math.PI / 4).translate(0, SPRING, -DEPTH + 0.02)),
   ]), metal, windows);
 
-  // The night: one sky behind each pair. The glow is placed by where the eye's line crosses the
+  // The night: one sky behind each window. The glow is placed by where the eye's line crosses the
   // glass, and only drifts a little with the walk, so the moon is in the panes from the entrance
   // on. It is never a disc, and it stays under the level where the picture starts to bloom.
   const sky = new ShaderMaterial({
@@ -180,44 +185,42 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
         vec3 c = mix(vec3(0.024, 0.040, 0.135), vec3(0.010, 0.016, 0.075), smoothstep(1.2, 3.9, s.y));
         float cloud = texture2D(uNoise, s * vec2(0.16, 0.34)).r;
         c *= 0.7 + 0.6 * cloud;
-        float r = length(s - vec2(-0.62, 3.12));
-        c += vec3(0.40, 0.56, 0.92) * (0.66 * exp(-r * r * 8.0) + 0.17 * exp(-r * 2.1)) * (0.8 + 0.4 * cloud);
+        float r = length(s - vec2(-0.3, 2.95));
+        c += vec3(0.40, 0.56, 0.92) * (0.5 * exp(-r * r * 5.5) + 0.085 * exp(-r * 1.6)) * (0.8 + 0.4 * cloud);
         gl_FragColor = vec4(c, 1.0);
       }`,
     uniforms: { uNoise: { value: null } },
   });
   const noise = hazeNoise(small ? 128 : 256);
   sky.uniforms.uNoise.value = noise;
-  place(NB, new PlaneGeometry(7, 5).translate(0, 2.7, -1.05), sky, list);
+  place(NB, new PlaneGeometry(8, 5).translate(0, 2.7, -1.05), sky, windows);
 
-  // ---------- faint beams with dust, only for the pairs nearest the visitor ----------
-  const POWER = 0.09, beams = Array.from({ length: Math.min(2, NB) }, () => ({
-    at: null,
-    pair: [0, 1].map(() => {
-      const cone = makeShaft({ noise, color: MOON, power: 0, falloff: 0.7, mouth: 1, soft: [0.75, 0.6], haze: 0.18, streaks: 0.35, steps: small ? 4 : 6, radius, floorY: 0, inner });
-      // pictures carry alpha 0, so scaling by it keeps the beam off them, however it crosses the view
-      cone.material.blendSrc = DstAlphaFactor;
-      const motes = makeDust(cone, small ? 12 : 26, seeds, 0.0052);
-      motes.material.uniforms.uGain.value = 0;
-      scene.add(cone.mesh, motes);
-      return { cone, motes };
-    }),
-  }));
+  // ---------- faint beams with dust, only for the windows nearest the visitor ----------
+  const POWER = 0.055, beams = Array.from({ length: Math.min(2, NB) }, () => {
+    const cone = makeShaft({ noise, color: MOON, power: 0, falloff: 0.7, mouth: 1, soft: [0.6, 0.5], haze: 0.18, streaks: 0.5, steps: small ? 4 : 6, radius, floorY: 0, inner });
+    // pictures carry alpha 0, so scaling by it keeps the beam off them, however it crosses the view
+    cone.material.blendSrc = DstAlphaFactor;
+    const motes = makeDust(cone, small ? 24 : 52, seeds, 0.0052);
+    motes.material.uniforms.uGain.value = 0;
+    scene.add(cone.mesh, motes);
+    return { at: null, cone, motes };
+  });
   function aim({ cone }, th) {
     const cx = Math.cos(th), cz = Math.sin(th);
     const at = (x, y, z) => new Vector3(cx * (radius - z) - cz * x, y, cz * (radius - z) + cx * x);
     const mid = (GLASS_SILL + SPRING + GLASS) / 2, tall = (SPRING + GLASS - GLASS_SILL) / 2, fall = 3.7;
-    cone.set(at(0, mid, -0.12), [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => at(fall * ALONG + x * GLASS * 1.1, mid - fall + y * tall, -0.12 + fall * ACROSS)), 1);
+    cone.set(at(0, mid, -0.12), [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => at(fall * ALONG + x * GLASS * 1.04, mid - fall + y * tall, -0.12 + fall * ACROSS)), 1);
   }
   function serve(at, scale) {
-    const near = list.map((th) => ({ th, d: Math.abs(at - 0.25 * scale - th) })).sort((a, b) => a.d - b.d);
+    const near = windows.map((th) => ({ th, d: Math.abs(at - 0.25 * scale - th) })).sort((a, b) => a.d - b.d);
     const mine = near.slice(0, beams.length), edge = near[beams.length]?.d ?? Infinity;
     const free = beams.filter((b) => !mine.some((m) => m.th === b.at));
     mine.forEach(({ th, d }) => {
       let b = beams.find((x) => x.at === th);
-      if (!b) { b = free.pop(); b.at = th; aim(b.pair[0], th + half); aim(b.pair[1], th - half); }
+      if (!b) { b = free.pop(); b.at = th; aim(b, th); }
       const on = MathUtils.smoothstep(edge - d, 0, 0.12 * scale);
-      b.pair.forEach(({ cone, motes }) => { cone.uniforms.uPower.value = POWER * on; motes.material.uniforms.uGain.value = 0.8 * on; });
+      b.cone.uniforms.uPower.value = POWER * on;
+      b.motes.material.uniforms.uGain.value = 0.8 * on;
     });
   }
 
@@ -230,5 +233,5 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
       g.fillStyle = l; g.fillRect(x - w, Y(SPRING + GLASS * 0.7), w * 2, Y(GLASS_SILL) - Y(SPRING + GLASS * 0.7));
     });
   }
-  return { cutWall, lightFloor, serve, paint, motes: beams.flatMap((b) => b.pair) };
+  return { cutWall, lightFloor, serve, paint, motes: beams };
 }
