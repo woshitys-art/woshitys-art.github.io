@@ -2,9 +2,9 @@
 // events in the books. Each is a small group with one mesh per material. The pictures of them in
 // the library (img/keep) are photographs of these same models, taken by tools/shoot-props.html.
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
-  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  PlaneGeometry, SphereGeometry, SRGBColorSpace, Shape, TextureLoader, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler,
+  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Shape, TextureLoader, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -48,7 +48,7 @@ export const tube = (pts, r, seg = 40, sides = 8) => new TubeGeometry(new Catmul
 // ---------- the cat ----------
 const cats = once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); }).then((buf) => {
   const d = new DataView(buf), out = []; let o = 0;
-  for (let m = 0; m < 2; m++) {
+  for (let m = 0; m < 4; m++) {
     const n = d.getUint32(o, true), t = d.getUint32(o + 4, true); o += 8;
     const p = new Int16Array(buf, o, n * 3); o += n * 6 + ((4 - ((n * 6) % 4)) % 4);
     const ix = new Uint16Array(buf, o, t); o += t * 2 + (t % 2 ? 2 : 0);
@@ -59,57 +59,175 @@ const cats = once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok
     g.computeVertexNormals();
     out.push(g);
   }
-  return { sitting: out[0], lying: out[1] };
+  return { sitting: { skin: out[0], fur: out[2] }, lying: { skin: out[1], fur: out[3] } };
 }));
 
 // where the head sits in each pose: the same numbers as in tools/sculpt-cats.mjs
 const HEAD = { sitting: { at: [0, 0.358, 0.043], yaw: 0, pitch: 0, roll: 0 }, lying: { at: [-0.150, 0.146, 0.062], yaw: -0.12, pitch: 0.20, roll: 0.07 } };
 const TAIL = {
   wrapped: [[0.03, 0.03, -0.13], [0.09, 0.022, -0.115], [0.115, 0.018, -0.03], [0.095, 0.016, 0.055], [0.045, 0.016, 0.098], [0.0, 0.02, 0.105]],
-  hanging: [[0.235, 0.05, 0.0], [0.27, 0.03, 0.05], [0.275, -0.02, 0.095], [0.272, -0.11, 0.105], [0.27, -0.2, 0.105], [0.262, -0.27, 0.108], [0.235, -0.31, 0.112]],
+  hanging: [[0.2, 0.075, -0.012], [0.262, 0.06, -0.006], [0.284, 0.034, 0.045], [0.278, -0.02, 0.095], [0.272, -0.11, 0.105], [0.27, -0.2, 0.105], [0.262, -0.27, 0.108], [0.235, -0.31, 0.112]],
   // seen from the side in the window: down over the sill
   sill: [[0, 0.04, -0.13], [-0.03, 0.022, -0.16], [-0.10, 0.016, -0.17], [-0.19, 0.008, -0.16], [-0.222, -0.03, -0.155], [-0.224, -0.11, -0.15], [-0.222, -0.2, -0.145], [-0.224, -0.26, -0.13], [-0.226, -0.285, -0.1]],
 };
 
-/**
- * A cat that breathes, blinks and moves its tail. bronze makes a still statue instead.
- * Returns at once; the body appears when its file has arrived. `ready` tells when.
- */
-export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, rim = 0xffb876, rimGain = 0.16, rimEdge = 2.6 } = {}) {
-  const group = new Group(), body = new Group();
-  group.add(body);
-  const u = { uT: { value: 0 }, uSway: { value: bronze ? 0 : 1 } };
-  const coat = bronze
-    ? new MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.38, metalness: 0.88 })
-    : new MeshStandardMaterial({ color: 0x100e10, roughness: 0.62 });
-  const alive = (withTail) => (sh) => {
-    Object.assign(sh.uniforms, u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uT, uSway;${withTail ? '\nattribute float along;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${withTail
-        ? 'float bend = along * along; transformed.x += uSway * bend * (0.038 * sin(uT * 0.9 - along * 1.6) + 0.012 * sin(uT * 2.3)); transformed.y += uSway * bend * 0.012 * (1.0 + sin(uT * 0.9 - along * 1.6 + 1.2));'
-        : 'transformed += objectNormal * uSway * 0.0016 * (0.5 + 0.5 * sin(uT * 1.7)) * smoothstep(0.3, 0.15, position.y);'}`);
-    // light catching the edge of the fur
-    if (!bronze) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float furEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${rimEdge.toFixed(2)});
-      outgoingLight += vec3(${new Color(rim).toArray().map((v) => v.toFixed(3)).join(', ')}) * furEdge * ${rimGain.toFixed(3)};
-      #include <opaque_fragment>`);
-  };
-  coat.onBeforeCompile = alive(false); coat.customProgramCacheKey = () => `cat${bronze}${rim}${rimGain}${rimEdge}`;
-  const tailCoat = coat.clone(); tailCoat.onBeforeCompile = alive(true); tailCoat.customProgramCacheKey = () => `tail${bronze}${rim}${rimGain}${rimEdge}`;
-
-  const SEG = 48, SIDES = 10, tg = tube(TAIL[tail], 0.0135, SEG, SIDES);
-  {
-    const P = tg.attributes.position, along = [], curve = tg.parameters.path, c = new Vector3(), v = new Vector3();
-    for (let i = 0; i < P.count; i++) {
-      const s = Math.floor(i / (SIDES + 1)) / SEG; along.push(s);
-      curve.getPointAt(s, c); v.fromBufferAttribute(P, i).sub(c).multiplyScalar(s > 0.97 ? 0.45 : 1.12 - 0.34 * s).add(c); P.setXYZ(i, v.x, v.y, v.z);
+// ---------- her coat ----------
+// Sheen for the soft bloom of fur, a strand texture for the grain, and a few thin shells of strand
+// tips over the body so the outline itself is fuzzy. All of it is one extra draw call per cat.
+// `bloom` holds the sheen down: at full strength it paints a black cat the colour of the lamp.
+const COATS = {
+  lamp: { sheenColor: 0xffd4a3, sheen: 0.95, bloom: 0.09, roughness: 0.92, rim: 0xffd4a3, rimGain: 0.1, rimEdge: 2.6 },
+  moon: { sheenColor: 0xb8d0ff, sheen: 0.9, bloom: 0.22, roughness: 0.93, rim: 0xb8d0ff, rimGain: 0.1, rimEdge: 3.0 },
+};
+const SHELLS = globalThis.matchMedia?.('(pointer: coarse)').matches ? 3 : 4;
+// strands lying along v: red is how far each one reaches
+const strandTex = () => once('strands', () => {
+  const t = canvasTex(256, 256, (g, w) => {
+    const r = mulberry(31);
+    g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 5200; i++) {
+      const x = r() * w, y = r() * w, l = 10 + r() * 22, lean = (r() - 0.5) * 7, v = Math.round(255 * r());
+      g.strokeStyle = `rgba(${v},${v},${v},.75)`; g.lineWidth = 0.7 + r() * 1.0;
+      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, -w]]) { g.beginPath(); g.moveTo(x + dx, y + dy); g.quadraticCurveTo(x + dx + lean * 0.2, y + dy + l / 2, x + dx + lean, y + dy + l); g.stroke(); }
     }
-    tg.setAttribute('along', new Float32BufferAttribute(along, 1));
+  }, false);
+  t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 4;
+  return t;
+});
+const FUR_VERT = `
+attribute vec4 aLife;      // how much each point follows the head, an ear (sign: which), the ribs, the tail
+attribute vec2 aFur;       // length of the coat here, and whether it lies down the body instead of along it
+uniform float uBreath, uHead, uShells;
+uniform vec2 uEar, uTail;
+uniform vec3 uChest, uNeck, uEarAt, uSway, uCurl, uFlow;
+varying vec3 vFurP, vFurN; varying float vShell; varying vec2 vFurL;
+#ifdef FUR_SHELL
+attribute float aShell;
+#endif
+void live(inout vec3 p, inout vec3 n) {
+  p += (p - uChest) * vec3(0.7, 1.0, 1.0) * uBreath * aLife.z;
+  float flick = aLife.y > 0.0 ? uEar.x : uEar.y;
+  if (abs(aLife.y * flick) > 0.0001) {
+    float a = -flick * aLife.y, s = sin(a), c = cos(a);
+    vec3 at = vec3(uNeck.x + sign(aLife.y) * uEarAt.x, uNeck.y + uEarAt.y, uNeck.z + uEarAt.z), q = p - at;
+    p = at + vec3(q.x * c - q.y * s, q.x * s + q.y * c, q.z - abs(a) * q.y * 0.5);
   }
-  body.add(new Mesh(tg, tailCoat));
+  float a = uHead * aLife.x, s = sin(a), c = cos(a);
+  vec3 q = p - uNeck; p = uNeck + vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s);
+  n = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
+  float l = aLife.w;
+  p += uSway * l * l * (sin(uTail.x - l * 2.4) + 0.25 * sin(uTail.x * 2.0 - l * 5.0)) + uCurl * l * l * l * l * (0.5 + 0.5 * sin(uTail.x - 2.6));
+}`;
+const FUR_FRAG = `
+uniform sampler2D tStrand;
+uniform vec3 uRim; uniform float uRimEdge;
+varying vec3 vFurP, vFurN; varying float vShell; varying vec2 vFurL;
+float strand(vec3 p, vec3 n) {
+  vec3 w = pow(abs(n), vec3(6.0)); w /= w.x + w.y + w.z; p *= 6.5;
+  float down = texture2D(tStrand, p.zy).r * w.x + texture2D(tStrand, p.xz).r * w.y + texture2D(tStrand, p.xy).r * w.z;
+  #ifdef FUR_ALONG_X
+  return mix(texture2D(tStrand, p.zy).r * w.x + texture2D(tStrand, p.zx).r * w.y + texture2D(tStrand, p.yx).r * w.z, down, vFurL.y);
+  #else
+  return down;
+  #endif
+}`;
+
+/** One geometry for body and tail, with what each point needs to know to move. */
+function furry(body, tail, pose) {
+  const g = mergeGeometries([body, tail].map((s) => { const c = new BufferGeometry(); c.setAttribute('position', s.attributes.position); c.setAttribute('normal', s.attributes.normal); c.setIndex(s.index); return c; }));
+  const P = g.attributes.position, nb = body.attributes.position.count, life = new Float32Array(P.count * 4), fur = new Float32Array(P.count * 2);
+  const H = HEAD[pose], turn = new Matrix4().makeRotationFromEuler(new Euler(H.pitch, H.yaw, H.roll, 'YXZ')).invert(), at = new Vector3(...H.at), v = new Vector3(), S = MathUtils.smoothstep;
+  for (let i = 0; i < P.count; i++) {
+    if (i >= nb) { const l = tail.attributes.along.array[i - nb]; life[i * 4 + 3] = l; fur[i * 2] = 0.0085 * S(l, 0.02, 0.2); fur[i * 2 + 1] = S(l, 0.25, 0.4); continue; }
+    v.fromBufferAttribute(P, i); const y = v.y, d = v.distanceTo(at);
+    v.sub(at).applyMatrix4(turn);
+    const ear = S(v.y, 0.03, 0.05) * S(Math.abs(v.x), 0.008, 0.018), head = 1 - S(d - Math.max(0, v.y) * 0.8, 0.05, 0.088);
+    life[i * 4] = head; life[i * 4 + 1] = ear * Math.sign(v.x);
+    life[i * 4 + 2] = S(y, 0.02, 0.09) * (1 - Math.min(1, head * 1.6)) * (1 - ear);
+    // short on the face, ears and feet, none round the eyes and nose
+    const eye = Math.hypot(Math.abs(v.x) - 0.0212, v.y - 0.0055, (v.z - 0.045) * 0.7), nose = Math.hypot(v.x, v.y + 0.008, v.z - 0.06);
+    fur[i * 2 + 1] = Math.max(S(head, 0.4, 0.9), (1 - S(y, 0.005, 0.045)) * (1 - S(v.x, 0.12, 0.16)));
+    fur[i * 2] = MathUtils.lerp(0.0075 * (0.35 + 0.65 * S(y, 0.01, 0.06)), 0.0042, head) * (1 - 0.35 * ear) * S(eye, 0.0125, 0.024) * S(nose, 0.007, 0.02);
+  }
+  g.setAttribute('aLife', new BufferAttribute(life, 4)); g.setAttribute('aFur', new BufferAttribute(fur, 2));
+  return g;
+}
+
+/** The tail: thick where it leaves the body, tapering to a rounded tip. */
+function makeTail(points, SEG = 56, SIDES = 12) {
+  const g = tube(points, 1, SEG, SIDES), P = g.attributes.position, curve = g.parameters.path, along = [], c = new Vector3(), v = new Vector3();
+  for (let i = 0; i < P.count; i++) {
+    const s = Math.floor(i / (SIDES + 1)) / SEG, tip = Math.min(1, (1 - s) / 0.035); along.push(s);
+    const r = MathUtils.lerp(0.0205, 0.0125, MathUtils.smoothstep(s, 0, 0.3)) * (1 - 0.3 * s) * Math.sqrt(Math.max(0.0004, 1 - (1 - tip) ** 2));
+    curve.getPointAt(s, c); v.fromBufferAttribute(P, i).sub(c).multiplyScalar(r).add(c); P.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.setAttribute('along', new Float32BufferAttribute(along, 1));
+  return g;
+}
+
+// how she idles in each place: the tail's direction and period, how far the head drifts, and a
+// starting point in the cycle so that no two cats move together
+const IDLE = {
+  sill: { sway: [0, 0, 0.03], curl: [-0.02, 0.05, 0.012], period: 9, head: 0.105, from: 0 },
+  hanging: { sway: [0.04, 0, 0], curl: [-0.012, 0.03, 0], period: 12, head: 0.07, from: 2.1 },
+  wrapped: { sway: [0, 0, 0], curl: [0, 0, 0], period: 10, head: 0, from: 0 },
+};
+
+/**
+ * A cat that breathes, blinks, flicks an ear, looks about and moves its tail. bronze makes a still
+ * statue instead. light: 'lamp' or 'moon', what falls on her coat. Returns at once; the body
+ * appears when its file has arrived. `ready` tells when.
+ */
+export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, light = 'lamp' } = {}) {
+  const group = new Group(), body = new Group(), H = HEAD[pose], idle = IDLE[tail], look = COATS[light];
+  group.add(body);
+  const u = {
+    uBreath: { value: 0 }, uHead: { value: 0 }, uEar: { value: new Vector2() }, uTail: { value: new Vector2(idle.from, 0) },
+    uChest: { value: new Vector3(...(pose === 'sitting' ? [0, 0.03, -0.03] : [0.08, 0, -0.01])) }, uNeck: { value: new Vector3(...H.at) }, uEarAt: { value: new Vector3(0.03, 0.034, -0.006) },
+    uSway: { value: new Vector3(...idle.sway) }, uCurl: { value: new Vector3(...idle.curl) }, uFlow: { value: new Vector3(...(pose === 'sitting' ? [0, -0.9, -0.2] : [0.8, -0.4, 0])) },
+    uRim: { value: new Color(look.rim).multiplyScalar(look.rimGain) }, uRimEdge: { value: look.rimEdge }, tStrand: { value: bronze ? null : strandTex() },
+  };
+  const fur = (shell) => {
+    const m = new MeshPhysicalMaterial({ color: 0x141114, roughness: look.roughness, sheen: look.sheen, sheenRoughness: 0.65, sheenColor: new Color(look.sheenColor).multiplyScalar(look.bloom), specularIntensity: 0.5 });
+    m.defines = { ...m.defines, ...(shell && { FUR_SHELL: '' }), ...(pose === 'lying' && { FUR_ALONG_X: '' }) };
+    if (shell) { m.transparent = true; m.depthWrite = false; }
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${FUR_VERT}`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          vec3 furAt = position; vFurP = position; vFurN = normal; vFurL = aFur; vShell = 0.0;
+          #ifdef FUR_SHELL
+          vShell = aShell; furAt += (normal + uFlow * aShell) * aFur.x * aShell;
+          #endif
+          live(furAt, objectNormal);`)
+        .replace('#include <begin_vertex>', 'vec3 transformed = furAt;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FUR_FRAG}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float hairs = strand(vFurP, normalize(vFurN));
+          diffuseColor.rgb *= 0.55 + 0.9 * hairs;
+          #ifdef FUR_SHELL
+          // wider steps when the strands are too small to see, so she never shimmers
+          float soft = 0.16 + 0.3 * smoothstep(0.0004, 0.003, length(fwidth(vFurP)));
+          diffuseColor.a = smoothstep(-soft, soft, hairs - 0.12 - vShell * 0.62) * (1.0 - 0.45 * vShell) * smoothstep(0.0, 0.0016, vFurL.x);
+          if (diffuseColor.a < 0.02) discard;
+          #endif`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+            float det = dot(px, r1); vec2 dh = vec2(dFdx(hairs), dFdy(hairs)) * 0.0011;
+            normal = normalize(abs(det) * normal + sign(det) * (dh.x * r1 + dh.y * r2)); }`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+          material.sheenColor *= 0.25 + 2.6 * hairs * hairs;`)
+        .replace('#include <opaque_fragment>', `
+          float furEdge = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), uRimEdge);
+          outgoingLight += uRim * furEdge * (0.35 + 1.1 * hairs) * (0.7 + 0.6 * vShell);
+          #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => `fur${pose}${shell}`;
+    return m;
+  };
 
   // the face: eyes with slit pupils, a nose, whiskers
-  const H = HEAD[pose], face = new Group(), lids = [];
+  const face = new Group(), lids = [];
   face.position.set(...H.at); face.rotation.set(H.pitch, H.yaw, H.roll, 'YXZ');
   if (!bronze) {
     const iris = new MeshBasicMaterial({ map: once('iris', () => canvasTex(64, 64, (g, w) => {
@@ -139,30 +257,53 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, ri
     if (bronze) { trimK.add(gold, new TorusGeometry(0.056, 0.0042, 8, 40), 0, 0.28, 0.027, Math.PI / 2 + 0.26); trimK.add(gold, new TorusGeometry(0.0085, 0.0017, 8, 20), 0.047, 0.388, 0.036, 0, 0.4); }
     trimK.add(gold, new CylinderGeometry(0.009, 0.009, 0.003, 20), 0, 0.284, 0.079, Math.PI / 2 - 0.3);
   } else {
-    trimK.add(gold, new TorusGeometry(0.0455, 0.0038, 10, 40), -0.118, 0.112, 0.032, 1.05, 0.62);
-    trimK.add(gold, new CylinderGeometry(0.0095, 0.0095, 0.003, 20), -0.138, 0.083, 0.071, Math.PI / 2 - 0.2, 0.1);
+    // round the neck, square to it, with the tag at the throat
+    const along = new Vector3(-0.874, 0.404, 0.269), mid = new Vector3(-0.1, 0.113, 0.022), low = new Vector3(-0.3, -1, 0.7).projectOnPlane(along).normalize();
+    trimK.add(gold, new TorusGeometry(0.0505, 0.0036, 10, 40).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), along)), ...mid.toArray());
+    trimK.add(gold, new CylinderGeometry(0.0095, 0.0095, 0.003, 20).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(-0.35, 0.1, 0.93).normalize())), ...mid.addScaledVector(low, 0.062).toArray());
   }
   body.add(trimK.done());
   body.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) { o.castShadow = true; o.receiveShadow = !bronze; } });
   body.visible = false;
   const ready = cats.then((g) => {
-    const m = new Mesh(g[pose], coat); m.castShadow = true; m.receiveShadow = true; body.add(m); body.visible = true;
+    const shape = furry(g[pose].skin, makeTail(TAIL[tail]), pose);
+    const m = new Mesh(shape, bronze ? new MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.38, metalness: 0.88 }) : fur(false));
+    m.castShadow = m.receiveShadow = true; body.add(m);
+    if (!bronze) {
+      const coarse = furry(g[pose].fur, makeTail(TAIL[tail], 32, 8), pose), layers = new InstancedBufferGeometry(); layers.setIndex(coarse.index);
+      for (const k of Object.keys(coarse.attributes)) layers.setAttribute(k, coarse.attributes[k]);
+      layers.setAttribute('aShell', new InstancedBufferAttribute(Float32Array.from({ length: SHELLS }, (_, i) => (i + 1) / SHELLS), 1));
+      layers.instanceCount = SHELLS;
+      const tips = new Mesh(layers, fur(true)); tips.receiveShadow = true; body.add(tips);
+    }
+    body.visible = true;
     return m;
   }).catch(() => null);
 
-  let nextBlink = 2, joy = 0;
+  let was = 0, joy = 0, phase = idle.from;
+  let blink = 2, slow = false, flick = 3 + Math.random() * 4, side = 1;
   return {
     group, ready,
     /** a stroke: the eyes close slowly and the tail quickens */
     pet(now) { joy = now / 1000 + 3.2; },
     step(now) {
-      const t = now / 1000, happy = joy > t;
-      u.uT.value = (u.uT.value + (happy ? 0.034 : 0.0166)) % 3600;
+      const t = now / 1000, dt = Math.min(0.1, Math.max(0, t - was)), happy = joy > t; was = t;
+      u.uBreath.value = 0.02 * Math.sin(t * 1.4 + idle.from);
+      phase = (phase + dt * (Math.PI * 2 / idle.period) * (happy ? 2.2 : 1)) % (Math.PI * 2); u.uTail.value.x = phase;
+      // two slow waves that rarely agree, so the head wanders and never repeats itself
+      const drift = idle.head * (0.65 * Math.sin(t * 0.23 + idle.from) + 0.35 * Math.sin(t * 0.61));
+      u.uHead.value = drift; face.rotation.y = H.yaw + drift;
+      const f = (t - flick) / 0.42;
+      if (f > 1) { flick = t + 5 + Math.random() * 5; side = Math.random() < 0.5 ? 0 : 1; }
+      const e = f > 0 && f < 1 ? 0.5 * Math.sin(f * Math.PI) * Math.abs(Math.cos(f * Math.PI * 1.5)) : 0;
+      u.uEar.value.set(side ? e : 0, side ? 0 : e);
       let open = 1;
       if (happy) open = 1 - Math.min(1, MathUtils.smoothstep(joy - t, 0, 0.5) * MathUtils.smoothstep(3.2 - (joy - t), 0, 0.6)) * 0.93;
-      else if (t > nextBlink) { const k = (t - nextBlink) / 0.24; open = k < 1 ? Math.abs(k * 2 - 1) : 1; if (k > 1) nextBlink = t + 2.5 + ((t * 7.3) % 4); }
-      lids.forEach((e) => { e.scale.y = 0.86 * Math.max(0.05, open); });
+      else if (t > blink) { const k = (t - blink) / (slow ? 1.8 : 0.24); open = k < 1 ? MathUtils.smoothstep(Math.abs(k * 2 - 1), 0, slow ? 0.8 : 1) : 1; if (k > 1) { blink = t + 2.5 + Math.random() * 4; slow = Math.random() < 0.3; } }
+      lids.forEach((l) => { l.scale.y = 0.86 * Math.max(0.05, open); });
     },
+    /** For the photographs in the library: hold her still with an ear turned or the eyes partly shut. */
+    hold({ ear = 0, open = 1 } = {}) { u.uEar.value.set(ear, 0); lids.forEach((l) => { l.scale.y = 0.86 * Math.max(0.05, open); }); },
   };
 }
 

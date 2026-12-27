@@ -443,6 +443,18 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .slot.prop img.mirror { bottom: auto; top: 100%; transform: translateX(-50%) translateZ(calc(var(--W) / 2)) scaleY(-1); opacity: .16;
   -webkit-mask-image: linear-gradient(0deg, #000, transparent 34%); mask-image: linear-gradient(0deg, #000, transparent 34%); }
 .slot.prop > .contact { width: 94%; margin-left: -47%; height: 20px; margin-top: -5px; background: radial-gradient(50% 34% at 50% 22%, #000, transparent), radial-gradient(54% 100% at 50% 10%, rgba(0, 0, 0, .9), rgba(0, 0, 0, .42) 55%, transparent); }
+/* Bastet idles: a breath every 4.5 seconds, an ear flick, a slow blink. Three pictures, moved by the compositor alone */
+.slot.prop.cat .ear, .slot.prop.cat .shut { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .slot.prop.cat img:not(.mirror) { transform-origin: 50% 100%; }
+  .slot.prop.cat .rest { animation: cat-breath 2.244s ease-in-out infinite alternate, cat-rest 8.7s step-end infinite; }
+  .slot.prop.cat .ear { animation: cat-breath 2.244s ease-in-out infinite alternate, cat-ear 8.7s step-end infinite; }
+  .slot.prop.cat .shut { animation: cat-breath 2.244s ease-in-out infinite alternate, cat-blink 8.7s ease-in-out infinite; }
+}
+@keyframes cat-breath { from { scale: 1 1; } to { scale: 1.006 1.014; } }
+@keyframes cat-rest { 0%, 72%, 76% { opacity: 1; } 70%, 74% { opacity: 0; } }
+@keyframes cat-ear { 0%, 72%, 76% { opacity: 0; } 70%, 74% { opacity: 1; } }
+@keyframes cat-blink { 0%, 24%, 40%, 100% { opacity: 0; } 30%, 34% { opacity: 1; } }
 /* the wood darkens softly under and round a keepsake, and the wall behind it a little */
 .slot.prop::before { content: ""; position: absolute; left: -9%; right: -9%; top: calc(100% - 26px); height: 62px; pointer-events: none; transform: translateZ(calc(var(--W) / 2 - 4px));
   background: radial-gradient(50% 50% at 50% 46%, rgba(0, 0, 0, .84), rgba(0, 0, 0, .42) 52%, transparent); }

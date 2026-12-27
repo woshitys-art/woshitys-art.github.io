@@ -1,5 +1,5 @@
 // Sculpts the cats: soft blends of simple solids, meshed on a fine grid (surface nets).
-// node tools/sculpt-cats.mjs models/cats.bin   -> two meshes, positions as 16-bit, indices as 16-bit
+// node tools/sculpt-cats.mjs models/cats.bin   -> four meshes, positions as 16-bit, indices as 16-bit
 import fs from 'fs';
 const V = (x, y, z) => [x, y, z], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = (a) => Math.hypot(...a);
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
@@ -22,20 +22,21 @@ function head(p) {
   d = smax(d, -ell(q, V(.0215, .0055, .0475), V(.0125, .0095, .0105)), .006);  // eye sockets
   // ears: a leaning cone, hollowed from the front
   const e = sub(q, V(.030, .030, -.006)), h = .048, t = Math.min(1, Math.max(0, e[1] / h));
-  const cx = .010 * t, r = .0245 * (1 - t) ** .8 + .002;
-  let ear = (Math.hypot((e[0] - cx) / 1, (e[2] + .004 * t) / .62) - r) * .6;
+  const cx = .009 * t, r = .0245 * (1 - t) ** .88 + .0016;
+  let ear = (Math.hypot((e[0] - cx) / 1, (e[2] + .005 * t) / .5) - r) * .5;
   ear = smax(ear, Math.max(-e[1] - .012, e[1] - h), .004);
-  const hol = (Math.hypot(e[0] - cx, (e[2] - .0115 * (1 - t) - .002) / .62) - r * .78) * .6;
+  const hol = (Math.hypot(e[0] - cx, (e[2] - .0105 * (1 - t) - .0025) / .5) - r * .8) * .5;
   ear = smax(ear, -Math.max(hol, -e[1] + .004), .003);
-  return smin(d, ear, .010);
+  return smin(d, ear, .012);
 }
 function sitting(p) {
   const q = [Math.abs(p[0]), p[1], p[2]];
-  let d = cap(p, V(0, .085, -.062), V(0, .215, .008), .079, .058);
-  d = smin(d, ell(p, V(0, .19, .03), V(.05, .062, .042)), .04);                // chest
-  d = smin(d, cap(p, V(0, .22, .008), V(0, .315, .03), .05, .036), .045);      // neck
-  d = smin(d, ell(q, V(.05, .066, -.045), V(.04, .068, .078)), .025);          // haunches
-  d = smin(d, cap(q, V(.03, .17, .035), V(.0245, .02, .062), .023, .0125), .018);
+  let d = cap(p, V(0, .085, -.062), V(0, .215, .006), .08, .055);
+  d = smin(d, ell(p, V(0, .19, .03), V(.047, .064, .042)), .05);               // chest
+  d = smin(d, ell(q, V(.032, .192, .008), V(.026, .046, .036)), .035);         // shoulders
+  d = smin(d, cap(p, V(0, .22, .008), V(0, .315, .03), .049, .036), .055);      // neck
+  d = smin(d, ell(q, V(.047, .066, -.042), V(.042, .066, .076)), .04);          // haunches
+  d = smin(d, cap(q, V(.03, .17, .035), V(.0245, .02, .062), .0225, .0125), .024);
   d = smin(d, ell(q, V(.0245, .0115, .074), V(.0155, .0125, .024)), .012);
   d = smin(d, ell(q, V(.058, .011, .028), V(.0165, .012, .034)), .014);
   d = smin(d, head(rot(p, V(0, .358, .043), 0, 0)), .022);
@@ -44,9 +45,9 @@ function sitting(p) {
 // lying along x on the edge of a shelf at y = 0, head to -x turned to the viewer, one paw over the edge (+z)
 function lying(p) {
   let d = cap(p, V(.17, .064, -.02), V(-.02, .078, -.012), .068, .063);
-  d = smin(d, ell(p, V(.18, .068, .006), V(.082, .07, .068)), .035);         // haunch
-  d = smin(d, ell(p, V(-.055, .078, .0), V(.055, .056, .056)), .04);           // shoulder
-  d = smin(d, cap(p, V(-.06, .095, .01), V(-.125, .125, .03), .043, .036), .04);
+  d = smin(d, ell(p, V(.178, .07, .006), V(.08, .072, .068)), .05);         // haunch
+  d = smin(d, ell(p, V(-.055, .078, .0), V(.058, .06, .056)), .05);           // shoulder
+  d = smin(d, cap(p, V(-.06, .095, .01), V(-.125, .125, .03), .044, .036), .05);
   d = smin(d, cap(p, V(.15, .016, .055), V(.085, .013, .074), .02, .0135), .02);     // back foot
   d = smin(d, cap(p, V(-.075, .05, .035), V(-.10, .018, .088), .023, .0165), .02);   // the paw that hangs
   d = smin(d, cap(p, V(-.10, .018, .088), V(-.107, -.075, .102), .0155, .0125), .014);
@@ -75,10 +76,16 @@ function mesh(f, lo, hi, s) {
       T.push(q[0], q[1], q[2], q[0], q[2], q[3]);
     }
   }
+  for (let r = 0; r < 2; r++) for (const p of P) {
+    const e = 5e-4, d = f(p), g = [0, 1, 2].map((x) => { const a = [...p], b = [...p]; a[x] += e; b[x] -= e; return (f(a) - f(b)) / (2 * e); }), l = dot(g, g);
+    if (l > .05) for (let x = 0; x < 3; x++) p[x] -= Math.max(-s / 2, Math.min(s / 2, d * g[x] / l));
+  }
   return { P, T };
 }
 const out = [];
-for (const [f, lo, hi, s] of [[sitting, [-.115, -.012, -.16], [.115, .455, .12], .0076], [lying, [-.225, -.125, -.105], [.27, .245, .145], .008]]) {
+const SIT = [[-.115, -.012, -.16], [.115, .455, .12]], LIE = [[-.225, -.125, -.105], [.27, .245, .145]];
+// each body twice: as it is seen, and coarser for the layers of fur over it
+for (const [f, lo, hi, s] of [[sitting, ...SIT, .0066], [lying, ...LIE, .007], [sitting, ...SIT, .0105], [lying, ...LIE, .0105]]) {
   const { P, T } = mesh(f, lo, hi, s); console.log(P.length, 'verts', T.length / 3, 'tris');
   const h = Buffer.alloc(8); h.writeUInt32LE(P.length, 0); h.writeUInt32LE(T.length, 4);
   const p = Buffer.alloc(P.length * 6); P.forEach((v, i) => v.forEach((x, k) => p.writeInt16LE(Math.round(x * 50000), i * 6 + k * 2)));

@@ -367,7 +367,7 @@ function startHall() {
   let cat = null;
   if (moon) {
     const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
-    cat = makeCat({ pose: 'sitting', tail: 'sill', rim: 0xc3d0e2, rimGain: 0.11, rimEdge: 3.4 });
+    cat = makeCat({ pose: 'sitting', tail: 'sill', light: 'moon' });
     cat.group.position.set(CAT.x, CAT.y, CAT.z); cat.group.rotation.y = Math.PI / 2 - 0.12; cat.group.scale.setScalar(CAT.scale);
     sill.add(cat.group);
     const box = new Mesh(new BoxGeometry(0.42, 0.56, 0.3)); box.visible = false; box.userData.pet = true;

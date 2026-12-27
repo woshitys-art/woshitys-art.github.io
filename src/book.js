@@ -235,6 +235,8 @@ function keepsake(id, tall, ratio) {
   s.dataset.w = tall * ratio;
   s.style.setProperty('--ph-k', tall);
   s.append(...['', 'mirror'].map((c) => { const i = el('img', c); i.src = `img/keep/${id}.webp`; i.alt = ''; i.draggable = false; return i; }), el('div', 'contact'));
+  // she is a photograph here, so she idles by changing pictures: an ear, then a slow blink
+  if (id === 'cat') { s.classList.add('cat'); s.firstChild.classList.add('rest'); s.firstChild.after(...['ear', 'shut'].map((c) => { const i = el('img', c); i.src = `img/keep/cat-${c}.webp`; i.alt = ''; i.draggable = false; return i; })); }
   if (LABEL[id]) s.append(brassLabel(LABEL[id]));
   return s;
 }
@@ -245,7 +247,7 @@ function fillShelf() {
   track.replaceChildren();
   row.querySelectorAll('.plank, .behind').forEach((e) => e.remove());
   const left = [...KEEP];
-  if (books.length) track.append(keepsake('cat', 0.8, 269 / 512));
+  if (books.length) track.append(keepsake('cat', 0.8, 277 / 512));
   books.forEach((b, i) => {
     const t = el('button', 'rail-t', b.title);
     t.type = 'button'; t.tabIndex = -1;
