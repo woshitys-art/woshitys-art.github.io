@@ -91,6 +91,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   }
   // A new size empties the canvas, so it waits for the start of the next picture: no blank one in between.
   let next = -1;
+  let steady = false;
   function watchPace(ms, now) {
     if (pinned || pace.done || ms > 1500) return;        // a long gap is a hidden tab, not a slow frame
     if (!pace.hold) pace.hold = now + 1500;                // let the first uploads finish
@@ -122,7 +123,8 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   return {
     get level() { return level; },
     resize,
-    start(w, h) { W = w; H = h; setLevel(level); },
+    // `q`: the sharpness the other room already settled on
+    start(w, h, q = 0) { W = w; H = h; setLevel(pinned ? level : q); },
     // build every shader before it is first drawn, so nothing stalls on the way; `only` names some
     // of the room's meshes, for when not all of it is needed yet
     compile(only) {
@@ -192,8 +194,11 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     },
     // something new has joined the room: send it to the graphics card with the next picture
     joined() { warm = false; },
+    // While `on`, the sharpness stays as it is: a change shows as a jolt in the middle of a walk, and
+    // frames slowed down by building the other room say nothing about this one.
+    hold(on) { if (on !== steady) { steady = on; rest(); } },
     render(now) {
-      if (next >= 0) { setLevel(next); next = -1; }
+      if (next >= 0 && !steady) { setLevel(next); next = -1; }
       grade.uniforms.uTime.value = (now % 10000) / 1000;
       renderer.setRenderTarget(room);
       if (warm) renderer.render(scene, camera); else { warm = true; drawAll(); }
@@ -201,7 +206,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
       paint(null, grade);
       // an open dialog slows the page for its own reasons: do not judge the room by it
       if (document.querySelector('dialog[open]')) { rest(); return; }
-      if (last) watchPace(now - last, now);
+      if (last && !steady) watchPace(now - last, now);
       last = now;
     },
     pause: rest,

@@ -694,7 +694,7 @@ async function startHall() {
     },
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
-  finish.start(hall.clientWidth, hall.clientHeight);
+  finish.start(hall.clientWidth, hall.clientHeight, isInside ? parent.sharpness?.() : 0);
   await breathe();
   const shaders = () => (isInside ? finish.compileInTurn(breathe, () => (isAwaited() ? 4 : 1)) : finish.compile());
   const inTurn = shaders(); loads.push(inTurn);       // the cat's own shaders follow when she has arrived

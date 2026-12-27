@@ -22,7 +22,7 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
     uInv: { value: new Matrix3() }, uMouth: { value: mouth }, uTime: { value: 0 }, uPower: { value: power },
     uColor: { value: new Color(color) }, uFalloff: { value: falloff }, uCore: { value: core },
     uSoft: { value: soft }, uHaze: { value: haze }, uStreaks: { value: streaks }, uNoise: { value: noise },
-    uR: { value: radius }, uFloor: { value: floorY },
+    uR: { value: radius }, uFloor: { value: floorY }, uSteps: { value: steps },
   };
   // a unit box; the vertex shader stretches it onto the shaft
   const geo = new BufferGeometry();
@@ -32,14 +32,14 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
     ...ADD_LIGHT,
     // in the ring-shaped hallway the walls and floor end the light by sums, not by the depth test:
     // the box reaches through them, and a hidden face would cut the beam off with a hard edge
-    defines: inner ? { STEPS: steps, INNER: inner.toFixed(3) } : { STEPS: steps },
+    defines: inner ? { INNER: inner.toFixed(3) } : {},
     depthTest: !inner,
     uniforms: u,
     vertexShader: `${PLACE}
       varying vec3 vW;
       void main() { vW = place(position.xy, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: `
-      uniform vec3 uA, uColor; uniform mat3 uInv; uniform vec2 uSoft; uniform sampler2D uNoise;
+      uniform vec3 uA, uColor; uniform int uSteps; uniform mat3 uInv; uniform vec2 uSoft; uniform sampler2D uNoise;
       uniform float uMouth, uTime, uPower, uFalloff, uCore, uHaze, uStreaks, uR, uFloor;
       varying vec3 vW;
       // keep the part of the ray where n + d * s <= 0
@@ -65,10 +65,10 @@ export function makeShaft({ noise, color, power, falloff = 3, core = 0, mouth = 
           if (di > 0.0 && b < 0.0) s.y = min(s.y, (-b - sqrt(di)) / max(a, 1e-5));
         #endif
         if (s.y <= s.x) discard;
-        float ds = (s.y - s.x) / float(STEPS);
+        float ds = (s.y - s.x) / float(uSteps);
         float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(mod(uTime * 60.0, 64.0)), vec2(0.06711056, 0.00583715))));
         float sum = 0.0;
-        for (int i = 0; i < STEPS; i++) {
+        for (int i = 0; i < uSteps; i++) {
           float t = s.x + ds * (float(i) + jit);
           vec3 q = o + d * t, p = ro + rd * t;
           vec2 uv = q.xy / (uMouth + k * q.z);

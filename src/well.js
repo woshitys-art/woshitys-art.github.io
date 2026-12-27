@@ -27,7 +27,7 @@ import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, FADE, fetchAhead, glimpse, go, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
+import { ask, FADE, fetchAhead, glimpse, go, isBuilding, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
 import { makeGait } from './gait.js';
 import { makeQuay } from './quay.js';
 
@@ -1213,7 +1213,7 @@ function startWell() {
 
   const finish = makeFinish(renderer, scene, camera, {
     small,
-    onLevel(q) { beam.material.defines.STEPS = q === 0 && !small ? 9 : q < 2 ? 6 : 4; beam.material.needsUpdate = true; },
+    onLevel(q) { beam.uniforms.uSteps.value = q === 0 && !small ? 9 : q < 2 ? 6 : 4; },
     onResize(w, h, px) {
       camera.aspect = w / h;
       camera.fov = w < h ? 68 : 55;
@@ -1226,6 +1226,7 @@ function startWell() {
     finish.resize(stage.clientWidth, stage.clientHeight);
     readScroll();
   }
+  window.sharpness = () => finish.level;          // the gallery starts out with the same (src/hall.js)
   addEventListener('resize', resize);
   finish.start(stage.clientWidth || innerWidth, stage.clientHeight || innerHeight);
   readScroll();
@@ -1625,14 +1626,15 @@ function startWell() {
       const aim = proj.group.rotation.y + proj.head.rotation.x;
       if (shelfSpot.shadow.needsUpdate || Math.abs(aim - aimed) > 2e-5) { keyShadow.stale(); aimed = aim; }
       if (moving || turned) keyShadow.redraw(false);
-      else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0) keyShadow.redraw(true);
+      else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0 && !override?.through) keyShadow.redraw(true);
       throughDoor(now, dt);
+      finish.hold(!!override || isBuilding());
       finish.render(now);
       // while nothing is going on, make the library and then the gallery ready
-      if (pShown > 0.98 && roomReady && finish.level === 0 && !flying && !bookFly && !override && !drag && !tapeFly) {
+      if (pShown > 0.98 && roomReady && !flying && !bookFly && !override && !drag && !tapeFly) {
         quiet ||= performance.now();
         const still = performance.now() - quiet;
-        if (still > 700) readyLibrary();
+        if (still > 700 && finish.level === 0) readyLibrary();
         if (still > 1300) prepare('art.html');
       }
       if (!fetched && pShown > 0.98) { fetched = true; keepsakesAhead(); setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }

@@ -142,6 +142,8 @@ export function prepare(href, soon = false) {
 }
 /** True once there is nothing left to wait for before calling `go`. */
 export const prepared = () => !spare || loaded;
+/** True while the other page is being built out of sight. */
+export const isBuilding = () => !!spare && !loaded;
 /** True when `go` can show the other page at once, with no dark in between. */
 export const seamless = () => !!spare && loaded;
 /** The other page as it looks through the door from here: returns its canvas, or nothing if it is not ready. */
