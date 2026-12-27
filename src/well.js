@@ -10,12 +10,12 @@ import {
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture, Box3, LinearFilter,
+  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture, Box3,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
-import { makeFinish, screenMat } from './post.js';
+import { makeFinish, preparesAlone, screenMat } from './post.js';
 import { behind, gather, indexed, stillShadows } from './lean.js';
 import { repeated } from './plain.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
@@ -28,7 +28,7 @@ import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, FADE, fetchAhead, glimpse, go, isBuilding, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
+import { ask, behindStill, FADE, fetchAhead, glimpse, go, isBuilding, isCovered, prepare, seamless, sideways, takeNote, turnFirst, whileCalm } from './turn.js';
 import { makeGait } from './gait.js';
 import { makeQuay } from './quay.js';
 
@@ -231,7 +231,7 @@ function startWell() {
   });
   const door = new Object3D();
   const doorW = 1.35, doorH = 2.6;
-  const doorway = new Mesh(new PlaneGeometry(doorW, doorH), doorwayMat(doorW, doorH, { base: 0x1b4a68, glow: 0x7cc6d8, lamp: 0xffb066 }));
+  const doorway = new Mesh(new PlaneGeometry(doorW, doorH), doorwayMat(doorW, doorH, { base: 0x1b4a68, glow: 0x7cc6d8, lamp: 0xffb066, views: 7 }));
   doorway.position.y = doorH / 2;
   door.add(doorway);
   const jambMat = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.55, metalness: 0.5 });
@@ -368,11 +368,15 @@ function startWell() {
   // Someone who starts at the top waits only for the slides nearest the opening view. The others
   // are asked for once that view is up, so they do not hold it back on a slow connection.
   const atTop = location.hash !== '#fall-end' && !takeNote('land');
+  // In a browser that cannot prepare shaders behind the scenes (see `preparesAlone`) both rooms are made
+  // ready behind the still picture of the opening. It takes a moment longer to come alive, and then nothing stops it.
+  const upFront = atTop && preparesAlone(renderer);
+  if (upFront) behindStill(true);
   // Then the screens the projector plays on, then the rest. All come as small copies first, about an
   // eighth of the size, and are swapped for the full slides once every screen has something to show.
   const NEAR = 5, waiting = new Map(), full = new Map();
   let slidesIn = null;
-  const slidesFirst = atTop ? new Promise((r) => { slidesIn = r; }) : null;
+  const slidesFirst = atTop && !upFront ? new Promise((r) => { slidesIn = r; }) : null;
   const loads = [];
   const screenGeo = new PlaneGeometry(SW, SH);
   const litMeshes = [];
@@ -1139,8 +1143,11 @@ function startWell() {
   let roomReady = false, pace = 1, edge = 0;      // edge: how far along the walk to the hole is
   let intro = null;               // { t0 } while the fall plays
   const FALL_MS = 4600;
+  let up = false, wanted = false;          // up: the opening is alive. wanted: it was asked for before that
   function startFall() {
     if (intro || pTarget > 0) return;
+    if (!up) { wanted = true; document.documentElement.classList.add('going'); return; }
+    document.documentElement.classList.remove('going');
     intro = { step: edge, p: 0, at: performance.now() };
     document.documentElement.classList.add('falling');
   }
@@ -1460,52 +1467,79 @@ function startWell() {
     if (renderer.getContext().isContextLost()) { location.href = 'index.html#fall-end'; location.reload(); return; }
     override = null; stage.classList.remove('leaving', 'through'); doorway.material.uniforms.uMix.value = 0;
   }
-  // The gallery as it looks from here, drawn by its own page onto the pane in the doorway. Positions are
-  // told from the middle of the doorway: x to the right, y up from the floor, z in through the door.
+  // The gallery through the doorway. Drawing both rooms for every step is too much for smooth walking, so its
+  // page draws it once from each of a few spots on the way to the door, beforehand, and the doorway puts
+  // those pictures together (doorway.js). The last spot is the sill itself. Positions are told from the
+  // middle of the doorway: x to the right, y up from the floor, z in through the door.
   const inDoor = (v) => { v.transformDirection(door.matrixWorld.clone().invert()); return v.set(v.x, v.y, -v.z); };
   const atDoor = (v) => { door.worldToLocal(v); return v.set(v.x, v.y, -v.z); };
-  let pane = null;
-  function throughDoor(now, dt) {
-    const u = doorway.material.uniforms;
-    if (!override?.through || isCovered() || !seamless()) return;
-    camera.updateMatrixWorld();
-    // only the part of the view that the doorway takes up is drawn
-    const part = [1, 1, 0, 0], p = new Vector3();
-    for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
-      door.localToWorld(p.set((x * doorW) / 2, y * doorH, 0)).applyMatrix4(camera.matrixWorldInverse);
-      if (p.z > -0.12) { part.splice(0, 4, 0, 0, 1, 1); break; }
-      p.applyMatrix4(camera.projectionMatrix); const s = p.x / 2 + 0.5, t = p.y / 2 + 0.5;
-      part[0] = Math.min(part[0], s); part[1] = Math.min(part[1], t); part[2] = Math.max(part[2], s); part[3] = Math.max(part[3], t);
+  const SHORT = 0.1;                                              // the walk ends this far before the opening, which fills the view from there
+  const spots = [], hung = { size: '', stamp: 0, job: 0 };        // spots: metres to go. hung: for which window, and when
+  const sizeNow = () => `${stage.clientWidth} ${stage.clientHeight}`;
+  const picturesHang = () => seamless() && !!hung.size;
+  async function hangPictures(pause) {
+    if (!seamless()) return;
+    const job = ++hung.job, u = doorway.material.uniforms, wanted = sizeNow(), stamp = performance.now(), eye = new PerspectiveCamera(), at = new Vector3(), dir = new Vector3();
+    pose(1, tmp); door.updateWorldMatrix(true, false);
+    const from = atDoor(tmp.pos.clone()), to = atDoor(door.position.clone().setY(LAND_Y)).setZ(-SHORT), far = from.distanceTo(to);
+    const list = [far, ...[3.4, 2.1, 1.25, 0.65, 0.25].filter((d) => d < far - 0.5), 0];
+    // They are a little wider than the walker's own view, which sways, and a little larger to make up for it.
+    const tan = (deg) => Math.tan(MathUtils.degToRad(deg / 2)), w = stage.clientWidth, h = stage.clientHeight, more = small ? 1.1 : 1.35;
+    for (const [i, d] of list.entries()) {
+      at.lerpVectors(to, from, d / far);
+      const apart = d > 1.9, wide = Math.min(camera.fov + 10, apart ? MathUtils.radToDeg(2 * Math.atan(1.7 / d)) : 180);    // from afar only the door matters
+      if (apart) dir.set(0, 1.35, 0.3).sub(at); else dir.set(0, -0.04, 1);
+      const seen = glimpse({ at, dir: dir.normalize(), up: new Vector3(0, 1, 0), fov: wide, size: [Math.round((apart ? Math.min(w, h) : w) * more), Math.round(h * more)], now: stamp });
+      if (!seen) return;
+      const { width, height } = seen.canvas;
+      eye.fov = wide; eye.aspect = width / height; eye.position.set(at.x, at.y, -at.z); eye.updateProjectionMatrix();
+      eye.lookAt(at.x + dir.x, at.y + dir.y, -at.z - dir.z); eye.updateMatrixWorld();
+      let t = u.uView.value[i];
+      if (t?.image !== seen.canvas || t.wide !== width || t.high !== height) {
+        t?.dispose(); t = u.uView.value[i] = new CanvasTexture(seen.canvas); t.wide = width; t.high = height;
+      }
+      t.fine = (height / tan(wide)) / (finish.size.height / tan(camera.fov));
+      t.needsUpdate = true; renderer.initTexture(t);
+      u.uFrom.value[i].multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse); u.uRing.value.set(...seen.ring);
+      await pause();
+      if (job !== hung.job) return;                                // the window has changed meanwhile
     }
-    const view = glimpse({
-      at: atDoor(camera.position.clone()), dir: inDoor(new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)), up: inDoor(new Vector3(0, 1, 0).applyQuaternion(camera.quaternion)),
-      fov: camera.fov, aspect: camera.aspect, part: part.map((n) => MathUtils.clamp(n, 0, 1)), now,
-    });
-    if (!view) return;
-    if (!pane || pane.image !== view || pane.wide !== view.width || pane.high !== view.height) {
-      pane?.dispose(); pane = new CanvasTexture(view); pane.wide = view.width; pane.high = view.height;
-      pane.minFilter = LinearFilter; pane.generateMipmaps = false; u.uView.value = pane;
-    }
-    pane.needsUpdate = true;
-    u.uSize.value.set(finish.size.width, finish.size.height);
+    glimpse(null);
+    spots.length = 0; spots.push(...list); Object.assign(hung, { size: wanted, stamp });
+  }
+  function throughDoor(dt) {
+    if (!override?.through || isCovered() || !picturesHang()) return;
+    const u = doorway.material.uniforms, left = Math.max(0, -SHORT - atDoor(cur.pos.clone()).z);
+    let i = spots.findIndex((d) => d <= left); if (i < 0) i = spots.length - 1;
+    const share = i ? MathUtils.smoothstep((spots[i - 1] - left) / (spots[i - 1] - spots[i]), 0, 1) : 1;
+    // the others only fill in what these two do not show
+    u.uShare.value.forEach((_, k, all) => { all[k] = k === i ? Math.max(share, 1e-4) : k === i - 1 ? Math.max(1 - share, 1e-4) : k < spots.length ? 1e-4 : 0; });
+    u.uFine.value.forEach((_, k, all) => { if (k < spots.length) all[k] = Math.max(0, Math.log2(u.uView.value[k].fine * (left + 3) / (spots[k] + 3))); });
     u.uMix.value = Math.min(1, u.uMix.value + dt / 0.9);
   }
   // walk to the door and through it
-  function goThroughDoor() {
+  let atTheDoor = false;
+  async function goThroughDoor() {
     guide.off();
-    if (override) return;
-    // the gallery is built on the way there, if it was not yet, and the last steps wait for it (for 9 seconds at most)
+    if (override || atTheDoor) return;
     prepare('art.html', true);
+    const late = performance.now() + 9000, set = () => picturesHang() || (!isBuilding() && !seamless()) || performance.now() > late;
+    // Where building the gallery would freeze the walk, the visitor stands still for that moment instead.
+    // Elsewhere it is built on the way there, and the last steps wait for it (9 seconds at most).
+    if (finish.alone && !set()) {
+      atTheDoor = true; hint.classList.add('status'); const said = hint.textContent; hint.textContent = 'Opening the gallery…';
+      while (!set()) await new Promise((r) => setTimeout(r, 30));
+      atTheDoor = false; hint.textContent = said;
+      if (override || flying || bookFly || tapeFly || document.querySelector('dialog[open]')) return;
+    }
     stage.classList.add('through');
-    const start = here(), target = door.position.clone().setY(LAND_Y), late = performance.now() + 9000;
+    const start = here(), target = door.position.clone().setY(LAND_Y);
     const dir = target.clone().sub(start.pos).normalize();
     const seen = doorway.material.uniforms.uMix;
-    const ready = () => (prepared() && (!seamless() || seen.value > 0.95)) || performance.now() > late;
-    // The real gallery shows in the doorway (`throughDoor`), so at the sill the other page takes over the same
-    // view in mid-stride. It ends just short of the opening, which fills the view from there.
-    walk({ pos: target.addScaledVector(doorDir, -0.1), dir: doorDir }, PACE, { until: ready, through: dir, then: () => {
-      const { amp, phase } = gait.now, way = { pace: override.speed * override.pace, amp, phase, fov: camera.fov, at: atDoor(cur.pos.clone()), dir: inDoor(cur.dir.clone()) };
-      if (seamless() && seen.value) { go('art.html', roomAgain, way); return; }
+    // The gallery shows in the doorway (`throughDoor`), so at the sill the other page takes over the same view in mid-stride.
+    walk({ pos: target.addScaledVector(doorDir, -SHORT), dir: doorDir }, PACE, { until: () => set() && (!picturesHang() || seen.value > 0.95), through: dir, then: () => {
+      const { amp, phase } = gait.now, way = { pace: override.speed * override.pace, amp, phase, fov: camera.fov, at: atDoor(cur.pos.clone()), dir: inDoor(cur.dir.clone()), stamp: hung.stamp };
+      if (picturesHang() && seen.value) { go('art.html', roomAgain, way); return; }
       stage.classList.add('leaving');
       setTimeout(() => go('art.html', roomAgain, way), FADE);
     } });
@@ -1523,7 +1557,7 @@ function startWell() {
   });
 
   // ---------- loop ----------
-  let last = performance.now(), beat = 0, covered = 0, aimed = 0, fetched = false;
+  let last = performance.now(), alive = Infinity, beat = 0, covered = 0, aimed = 0, fetched = false;
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -1629,10 +1663,11 @@ function startWell() {
       if (shelfSpot.shadow.needsUpdate || Math.abs(aim - aimed) > 2e-5) { keyShadow.stale(); aimed = aim; }
       if (moving || turned) keyShadow.redraw(false);
       else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0 && !override?.through) keyShadow.redraw(true);
-      throughDoor(now, dt);
+      throughDoor(dt);
       finish.hold(!!override || isBuilding());
       finish.render(now);
       // while nothing is going on, make the library and then the gallery ready
+      if (pTarget === 0 && pShown < 0.002 && edge === 0 && roomReady && now - alive > 1500) prepare('art.html');
       if (pShown > 0.98 && roomReady && !flying && !bookFly && !override && !drag && !tapeFly) {
         quiet ||= performance.now();
         const still = performance.now() - quiet;
@@ -1660,29 +1695,44 @@ function startWell() {
   // Preparing the light on everything takes a graphics card seconds the first time. The room at
   // the bottom is lost in the dark from the top, so the opening goes first and the room follows.
   const below = [], above = [], size = new Box3();
-  if (atTop) {
+  if (atTop && !upFront) {
     scene.updateMatrixWorld(true);
     scene.traverse((o) => { if (o.material) (size.setFromObject(o).max.y < FLOOR + 4.5 ? below : above).push([o, o.layers.mask]); });
     below.forEach(([o]) => { o.layers.mask = 0; });
   }
-  const opening = finish.compile(atTop ? above.map(([o]) => o) : null);
+  const opening = finish.compile(atTop && !upFront ? above.map(([o]) => o) : null);
   loads.push(opening);
   // not before the opening is up: the graphics card would work on both and show neither
   let prepareRoom = null;
-  const roomIn = !atTop ? opening : new Promise((r) => { prepareRoom = () => setTimeout(r, 60); }).then(() => finish.compile()).then(() => {
+  const roomIn = !atTop || upFront ? opening : new Promise((r) => { prepareRoom = () => setTimeout(r, 60); }).then(() => finish.compile()).then(() => {
     below.forEach(([o, mask]) => { o.layers.mask = mask; });
     shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined();
   });
   roomIn.then(() => { roomReady = true; });
   const catIn = Promise.all([cat.ready, roomIn]).then(() => finish.compile()).then(() => { cat.group.visible = true; shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined(); }).catch(() => {});
-  if (!atTop) loads.push(catIn);
+  if (!atTop || upFront) loads.push(catIn);
+  // the gallery: its pictures for the doorway are taken as soon as it is built, and again for a new window size
+  let hangNow = null;
+  const galleryIn = new Promise((r) => { hangNow = r; });
+  const unhurried = () => new Promise((r) => setTimeout(r, upFront && !up ? 0 : 50));
+  addEventListener('gallery', () => { if (hung.size !== sizeNow()) hangPictures(unhurried).then(hangNow); });
+  let resized = 0;
+  addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (hung.size && hung.size !== sizeNow() && !override && !isCovered()) hangPictures(unhurried); }, 500); });
+  whileCalm(() => (pShown > 0.002 && pShown < 0.98) || !!(rise || override || flying || bookFly || tapeFly || drag));
+  if (upFront) prepare('art.html');
   // at the top a slow connection does not hold the view back: screens light up as slides arrive
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // but the city across the water has to be there; the still picture stands in for it meanwhile
   const shore = atTop ? Promise.race([quay.loaded, wait(15000)]) : null;
-  Promise.all([shore, Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)])]).then(() => {
+  const enough = upFront ? [opening.then(() => wait(2500)), wait(15000)] : [atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)];
+  Promise.all([shore, Promise.race([Promise.all(loads), ...enough])]).then(async () => {
     readScroll();
-    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); prepareRoom?.(); quay.catComes(); Promise.all(loads).then(otherSlides); });
+    if (upFront) {
+      finish.render(performance.now()); await finish.settled();      // sends the whole room to the graphics card
+      if ((isBuilding() || seamless()) && !picturesHang()) await Promise.race([galleryIn, wait(5000)]);
+      behindStill(false);
+    }
+    requestAnimationFrame((t) => { last = alive = t; up = true; frame(t); stage.classList.add('ready'); prepareRoom?.(); quay.catComes(); Promise.all(loads).then(otherSlides); if (wanted) begin(); });
   });
 }
 

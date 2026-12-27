@@ -17,8 +17,9 @@ function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } 
 
 // the other page, open on top of this one (see `go`), or `spare` while it loads out of sight
 let over = null, spare = null, back = null, home = '', title = '';
-let peek = null, hurry = false;   // draws the page out of sight as seen through the door; someone is on the way there
+let peek = null, doze = null, hurry = false;   // draws the page out of sight as seen through the door; stops it; someone is on the way there
 let loaded = false, raise = null;          // the page out of sight is built; call `raise` to start it
+let still = false, busy = () => false;     // nothing on this page moves yet, only a picture shows; something here is on the move
 // (shown inside someone else's page, asking about the parent is refused with an error)
 const inside = (() => { try { return window !== parent && typeof parent.closeOver === 'function'; } catch { return false; } })();
 let ours = false;                 // this page is full screen because of us
@@ -122,8 +123,8 @@ export function go(href, onBack, walk) {
   }
   back = onBack;
   prepare(href);
-  over = spare; spare = peek = null;
-  over.classList.remove('waiting'); over.inert = false;
+  over = spare; spare = null;
+  over.classList.remove('waiting', 'gone'); over.inert = false;
   if (loaded) over.contentWindow.focus(); else over.addEventListener('load', () => over?.contentWindow.focus());
   raise?.(walk); raise = null;
   home = location.href; title = document.title; document.title = 'The art hallway | ' + title;
@@ -140,20 +141,27 @@ export function prepare(href, soon = false) {
   spare.src = href;
   document.body.append(spare);
 }
-/** True once there is nothing left to wait for before calling `go`. */
-export const prepared = () => !spare || loaded;
+/** While `on`, this page shows a still picture, so the page out of sight may be built at full speed. */
+export const behindStill = (on) => { still = on; };
+/** The page out of sight is left alone while `moving()` is true, unless someone is at its door. */
+export const whileCalm = (moving) => { busy = moving; };
 /** True while the other page is being built out of sight. */
 export const isBuilding = () => !!spare && !loaded;
 /** True when `go` can show the other page at once, with no dark in between. */
 export const seamless = () => !!spare && loaded;
 /** The other page as it looks through the door from here: returns its canvas, or nothing if it is not ready. */
 export const glimpse = (view) => (spare && loaded && peek ? peek(view) : null);
-window.inNoHurry = () => !hurry;
-window.overLoaded = (look) => { loaded = true; peek = look; return over ? null : new Promise((ok) => { raise = ok; }); };
-/** On the page out of sight: resolves when it is shown, with the walk to carry on. Everywhere else, at once. */
-export const curtain = (look) => (inside ? parent.overLoaded?.(look) : null);
+window.inNoHurry = () => !hurry && !still;
+window.breather = () => (still ? 0 : hurry ? 12 : busy() ? -1 : 40);
+window.overLoaded = (look, sleep) => { loaded = true; peek = look; doze = sleep; dispatchEvent(new Event('gallery')); return over && !raise ? null : new Promise((ok) => { raise = ok; }); };
+/** On the page out of sight: resolves when it is shown, with the walk to carry on. Everywhere else, at once.
+    `sleep` is called when the visitor has left again: draw nothing until the next time. */
+export const curtain = (look, sleep) => (inside ? parent.overLoaded?.(look, sleep) : null);
 /** Lets the page underneath draw a frame, so building this one out of sight never holds it up. */
-export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, parent.inNoHurry?.() ? 40 : 12)) : null);
+export const breathe = () => (inside ? new Promise((ok) => {
+  const go = () => { const ms = parent.breather?.() ?? 12; if (ms < 0) setTimeout(go, 120); else setTimeout(ok, ms); };
+  go();
+}) : null);
 /** The same between small jobs, but only once they have added up to half a frame. */
 let since = 0;
 export async function rest() {
@@ -177,8 +185,11 @@ export const isInside = inside;
 window.closeOver = (hash = '') => {
   if (!over) return;
   hurry = false;
-  const old = over; over = null;                                // it fades away over the page below
-  old.inert = true; old.classList.add('gone'); setTimeout(() => old.remove(), 500);
+  const old = over, keep = !phone && doze; over = null;         // it fades away over the page below
+  old.inert = true; old.classList.add('gone');
+  // Kept out of sight on a computer, so the next visit costs nothing. A phone needs the memory back.
+  if (keep) { spare = old; loaded = false; keep(); }
+  setTimeout(() => { if (over === old) return; if (keep) { old.classList.add('waiting'); old.classList.remove('gone'); } else old.remove(); }, 500);
   if (history.state?.over) history.replaceState(null, '', home);
   document.title = title; window.focus();
   back?.(); back = null;

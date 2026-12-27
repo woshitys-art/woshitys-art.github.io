@@ -74,7 +74,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
 .inside .still, .no3d .still { display: none; }
 html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }
-.going .start-fall { opacity: .6; }
+.going .start-fall { opacity: .6; animation: asked .7s ease-in-out infinite alternate; }      /* heard, and on its way */
+@keyframes asked { to { opacity: .95; } }
 
 .hero { position: absolute; left: var(--pad); bottom: clamp(36px, 9vh, 96px); max-width: 760px; transition: opacity .25s, transform .25s; }
 /* a soft shade behind the words, so a bright slide passing underneath never hides them */

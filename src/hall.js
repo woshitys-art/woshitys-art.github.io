@@ -5,7 +5,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, Group, Object3D, Matrix4, BufferGeometry,
   PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, RingGeometry, LatheGeometry, ExtrudeGeometry, Shape,
-  Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, TextureLoader, SRGBColorSpace,
+  Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, Texture, SRGBColorSpace,
   Vector2, Vector3, Raycaster, HemisphereLight, PointLight, SpotLight, BackSide, FrontSide, DoubleSide, MathUtils,
   ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
 } from 'three';
@@ -272,7 +272,6 @@ async function startHall() {
 
   await breathe();
   // ---------- paintings ----------
-  const loader = new TextureLoader();
   const metal = steel(TEX);
   await breathe();
   const gilt = new MeshStandardMaterial({ color: 0xe0b260, map: metal.map, bumpMap: metal.surf, bumpScale: 0.35, roughnessMap: metal.surf, roughness: 0.72, metalness: 0.92, side: DoubleSide });
@@ -420,20 +419,52 @@ async function startHall() {
   });
   // how far round the curve anything can still be seen past the inner wall
   const SEEN = Math.acos(RI / RC) + Math.acos(RI / RO) + 0.12 * k1;
-  function load(o) {
+  // Every work hangs as a small copy first. The full picture takes its place shortly before the visitor
+  // comes near and goes again once it is out of sight behind them, so only a few are ever held in full.
+  const SMALL = 320, sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const picture = (t) => { t.colorSpace = SRGBColorSpace; t.anisotropy = sharpest; return t; };
+  // unpacked away from the page, which a plain <img> is not
+  const unpack = async (o, how) => { o.file ??= fetch(o.a.src).then((r) => r.blob()); return createImageBitmap(await o.file, how); };
+  const flips = (async () => {               // an old browser may leave a picture upside down without saying so
+    try {
+      const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1; c.height = 2; g.fillRect(0, 0, 1, 1);
+      const b = await createImageBitmap(c, { imageOrientation: 'flipY' }); g.clearRect(0, 0, 1, 2); g.drawImage(b, 0, 0);
+      return g.getImageData(0, 0, 1, 1).data[3] === 0;
+    } catch { return false; }
+  })();
+  async function load(o) {
     if (!o.a || o.asked) return;
     o.asked = true;
-    loads.push(new Promise((res) => {
-      o.map = loader.load(o.a.src, (t) => { o.face.material.map = t; paintStrips(); res(); }, undefined, res);
-      o.map.colorSpace = SRGBColorSpace;
-      o.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    }));
+    let img = await flips && await unpack(o).catch(() => null);
+    if (!img) { img = o.img = new Image(); img.src = o.a.src; try { await img.decode(); } catch { return; } }
+    const c = document.createElement('canvas'), k = Math.min(1, SMALL / Math.max(img.width, img.height)), g = c.getContext('2d');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); img.close?.();
+    o.map = o.low = picture(new CanvasTexture(c)); o.face.material.map = o.low;
+  }
+  // the full picture goes to the graphics card by itself, never two in a row
+  let sending = false, sent = 0;
+  async function sharpen(o) {
+    if (sending || !o.low || o.full || performance.now() - sent < 60) return;
+    sending = true;
+    try {
+      const bits = o.img ? null : await unpack(o, { imageOrientation: 'flipY' }), t = picture(new Texture(bits || o.img));
+      t.flipY = !bits; t.needsUpdate = true;
+      await rest();
+      renderer.initTexture(t); bits?.close();
+      o.full = t; o.face.material.map = t;
+    } catch { o.full = o.low; }
+    sending = false; sent = performance.now();
+  }
+  function soften(o) {
+    if (o.full !== o.low) o.full.dispose();
+    o.full = null; o.face.material.map = o.low;
   }
   let motesOn = true;
   function serve(at) {
     hung.forEach((o) => {
       const ahead = at - o.p.th;             // positive in front of the visitor
-      if (ahead < SEEN + 0.3 * k1 && ahead > -0.8 * k1) load(o);
+      if (ahead < SEEN + 0.1 * k1 && ahead > -0.7 * k1) sharpen(o); else if (o.full && (ahead < -1.1 * k1 || ahead > SEEN + 0.6 * k1)) soften(o);
       o.g.visible = ahead < SEEN && ahead > -0.6 * k1;
       o.motes.visible = motesOn && o.g.visible;
     });
@@ -486,7 +517,14 @@ async function startHall() {
   }
   const arrow = makeFloorArrow(RC); scene.add(arrow.mesh);
   await rest();
-  paintStrips();
+  // the works in sight from the door come first, the others follow without holding anything up
+  const nearest = hung.filter((o) => TH_START - o.p.th < SEEN + 0.3 * k1), others = hung.filter((o) => !nearest.includes(o));
+  loads.push(Promise.all(nearest.map(load)).then(async () => {
+    await rest(); paintStrips();
+    for (const o of nearest) { while (o.low && !o.full) { sent = 0; await sharpen(o); if (sending) await new Promise((r) => setTimeout(r, 4)); } }
+  }));
+  const rests = loads[loads.length - 1].then(async () => { for (const o of others) { await load(o); await rest(); } if (others.length) paintStrips(); });
+  if (isInside) loads.push(rests);
 
   await breathe();
   // ---------- camera ----------
@@ -640,6 +678,7 @@ async function startHall() {
     addEventListener('pointerdown', (e) => { if (!btn.contains(e.target)) set(false); }, true);
     addEventListener('keydown', (e) => { if (!btn.contains(e.target)) set(false); }, true);
     return {
+      off() { set(false); },
       arrive() {
         if (seen) return;
         seen = true; try { localStorage.setItem('guide-hall', '1'); } catch { /* fine */ }
@@ -684,6 +723,8 @@ async function startHall() {
     nowTitle.textContent = best >= 0 ? stops[best].title : (th < TH_END + 0.05 * k1 ? 'The door back to the well' : '');
   }
 
+  // specks of dust keep their size in the air, whatever the window or the lens
+  const lens = (px) => dusts.forEach(({ motes }) => { motes.material.uniforms.uPx.value = px / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)); });
   const finish = makeFinish(renderer, scene, camera, {
     small, vignette: 0.55,
     onLevel(q) { motesOn = q < 2; moon?.motes.forEach((m) => { m.motes.visible = motesOn; }); },
@@ -691,7 +732,7 @@ async function startHall() {
       camera.aspect = w / h;
       camera.fov = wide = w < h ? 84 : 66;
       camera.updateProjectionMatrix();
-      dusts.forEach(({ motes }) => { motes.material.uniforms.uPx.value = px / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)); });
+      lens(px);
     },
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
@@ -701,8 +742,10 @@ async function startHall() {
   const inTurn = shaders(); loads.push(inTurn);       // the cat's own shaders follow when she has arrived
   loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return inTurn; }).then(shaders));
 
-  // what moves by itself
+  // what moves by itself. `lag`: how long the hall stood still between its pictures in the doorway and now
+  let lag = 0;
   function alive(now) {
+    now -= lag;
     dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
     if (!reduce) { cat?.step(now); plant?.step(now); }
   }
@@ -715,27 +758,34 @@ async function startHall() {
   const turned = (v, out) => out.copy(ahead).multiplyScalar(v.z).addScaledVector(right, v.x).setY(v.y);
   const placed = (v, out) => turned(v, out).addScaledVector(ahead, -SILL).addScaledVector(right, RC);
   const aim = new Vector3();
-  function lookIn({ at, dir, up, fov, aspect, part, now }) {
+  const fitWindow = () => finish.fit(hall.clientWidth, hall.clientHeight);
+  // `size`: of the picture, in the window's own pixels. No view at all ends it.
+  function lookIn(view) {
+    if (!view) { fitWindow(); return null; }
+    const { at, dir, up, fov, size, now } = view;
     behindUs.visible = false;
-    camera.fov = fov; camera.aspect = aspect; camera.updateProjectionMatrix();
+    finish.fit(...size);
+    camera.fov = fov; camera.updateProjectionMatrix(); lens(finish.size.height);
     placed(at, camera.position); turned(dir, aim).add(camera.position); turned(up, camera.up);
     camera.lookAt(aim); camera.up.set(0, 1, 0);
-    alive(now); serve(WALL_A);
-    finish.glimpse(part); finish.render(now); finish.pause();
-    return canvas;
+    lag = 0; alive(now); serve(WALL_A);
+    finish.glimpse(true); finish.render(now); finish.pause();
+    return { canvas, ring: [RC, RI, RO, H + RISE * 0.7] };
   }
   // through it: the same place and view, in this passage's own terms
-  function stepIn({ pace, at, dir, fov }) {
+  function stepIn({ pace, at, dir, fov, stamp }) {
+    lag = stamp ? performance.now() - stamp : 0;
     placed(at, aim);
     const th = Math.atan2(aim.z, aim.x), r = Math.hypot(aim.x, aim.z);
     turned(dir, aim);
     const on = aim.x * Math.sin(th) - aim.z * Math.cos(th), out = aim.x * Math.cos(th) + aim.z * Math.sin(th);
-    finish.glimpse(null); camera.aspect = hall.clientWidth / hall.clientHeight; camera.updateProjectionMatrix();
     return { pace, t: 0, fov, far: (th - TH_START) * RC, from: { r, y: at.y, yaw: Math.atan2(out, on), pitch: aim.y / Math.hypot(on, out) } };
   }
 
   let last = performance.now();
+  let awake = false;                         // false while the visitor is in the other room
   function frame(now) {
+    if (!awake) { finish.pause(); return; }
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!document.hidden && !isCovered() && scrollY < innerHeight) {
       const from = pose.th;
@@ -759,7 +809,7 @@ async function startHall() {
           const { from: a, far } = arrive, t = arrive.t = reduce ? 1 : Math.min(1, arrive.t + (dt * arrive.pace) / (2 * far)), e = MathUtils.smootherstep(t, 0, 0.8);
           pose.th += (far / RC) * (1 - t) ** 2;
           for (const k of ['r', 'y', 'yaw', 'pitch']) pose[k] = MathUtils.lerp(a[k], pose[k], e);
-          if (arrive.fov) { camera.fov = MathUtils.lerp(arrive.fov, wide, e); camera.updateProjectionMatrix(); }
+          if (arrive.fov) { camera.fov = MathUtils.lerp(arrive.fov, wide, e); camera.updateProjectionMatrix(); lens(finish.size.height); }
           if (t === 1) arrive = null;
         }
       }
@@ -797,12 +847,24 @@ async function startHall() {
     finish.render(performance.now()); finish.pause();
     hall.classList.add('lit');
   }
-  Promise.race([Promise.all(loads), new Promise((r) => { if (!isInside) setTimeout(r, 4000); })]).then(firstPicture).then(() => curtain(lookIn)).then((walk) => {
-    target = th = TH_START;
+  // the visitor comes in, for the first time or again
+  function enter(walk) {
+    awake = true; mode = 'walk'; focused = -1; glide = drag = null;
+    target = th = TH_START; pose = walkPose(th);
+    finish.glimpse(false); fitWindow(); camera.fov = wide; camera.updateProjectionMatrix(); lens(finish.size.height);
     arrive = walk?.at ? stepIn(walk) : { pace: 1.2, t: 0, far: ARRIVE, from: walkPose(TH_START) };
     gait.follow(walk);
+    ui();
     requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); ask(); });
-  });
+  }
+  // and has left: nothing is drawn until the next visit
+  function sleep() {
+    awake = false; guide.off(); if (dlg.open) dlg.close();
+    setTimeout(() => { if (!awake) hall.classList.remove('ready'); }, 600);
+    wait();
+  }
+  const wait = () => Promise.resolve(curtain(lookIn, sleep)).then(enter);
+  Promise.race([Promise.all(loads), new Promise((r) => { if (!isInside) setTimeout(r, 4000); })]).then(firstPicture).then(wait);
 
   // ---------- textures ----------
   function commissionTex() {

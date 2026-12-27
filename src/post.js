@@ -18,6 +18,11 @@ ShaderChunk.opaque_fragment = 'if ( ! ( dot( outgoingLight, vec3( 1.0 ) ) < 1000
 // their exact colours, because ACES greys white pages.
 const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bloom: false }];
 
+// Most browsers prepare shaders behind the scenes and say when they are done. Firefox does not: whatever is
+// drawn then stands still until all of them are ready. It takes the whole list at once, though, and the
+// page itself stays awake, so there it is all done while nothing on the screen moves.
+export const preparesAlone = (renderer) => !renderer.extensions.has('KHR_parallel_shader_compile');
+
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
   keepSides(renderer);
@@ -122,8 +127,18 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     seen.forEach((o) => { o.frustumCulled = true; });
   }
 
+  const alone = preparesAlone(renderer);
+  // the graphics card has caught up with everything asked of it
+  async function settled() {
+    const gl = renderer.getContext(), mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    while (mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost()) await new Promise((r) => setTimeout(r, 15));
+    gl.deleteSync(mark);
+  }
+
   return {
     get level() { return level; },
+    alone, settled,
     resize,
     // `q`: the sharpness the other room already settled on
     start(w, h, q = 0) { W = w; H = h; setLevel(pinned ? level : q); },
@@ -136,11 +151,12 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
       const sheets = (...list) => { const s = new Scene(); list.forEach((m) => s.add(new Mesh(flat, m))); return s; };
       const all = [build(room, part || scene), build(bloom.renderTargetBright, sheets(bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial)), build(null, sheets(grade))];
       renderer.setRenderTarget(null);
-      return Promise.all(all);
+      return Promise.all(all).then(alone ? settled : undefined);
     },
     // The same, one shader after another. All at once is quicker, but it keeps the graphics card and
     // every core busy, and a page that is on the screen meanwhile stands still for a second or two.
     async compileInTurn(pause, atOnce = () => 1) {
+      if (alone && atOnce() > 1) return this.compile();
       share(scene);
       const queue = [], built = renderer.info.programs;
       let going = [];
@@ -154,6 +170,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
         if (built.length === before) continue;               // it shares a shader with something else
         if (going.push(one) < atOnce()) continue;
         await Promise.all(going); going = [];
+        if (alone) await settled();
         await pause();
       }
       await Promise.all(going);
@@ -161,20 +178,16 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
       if (!known.has(grade)) for (const [target, m] of [[bloom.renderTargetBright, bloom.materialHighPassFilter], ...bloom.separableBlurMaterials.map((b) => [bloom.renderTargetBright, b]), [bloom.renderTargetBright, bloom.compositeMaterial], [null, grade]]) {
         renderer.setRenderTarget(target);
         await renderer.compileAsync(new Scene().add(new Mesh(flat, m)), camera).catch(() => {});
+        if (alone) await settled();
         await pause();
       }
       known.add(grade);
       renderer.setRenderTarget(null);
     },
-    // A picture for another page to show in a doorway: only the part from [left, bottom] to [right, top]
-    // is drawn, and the edges and the grain are left for that page to add. `null` ends it.
-    glimpse(part) {
-      const { width: w, height: h } = room, [l, b, r, t] = part || [0, 0, 1, 1];
-      const x = Math.max(0, Math.floor(l * w) - 2), y = Math.max(0, Math.floor(b * h) - 2);
-      room.scissor.set(x, y, Math.min(w, Math.ceil(r * w) + 2) - x, Math.min(h, Math.ceil(t * h) + 2) - y);
-      room.scissorTest = !!part;
-      grade.uniforms.uVig.value = part ? 0 : vignette; grade.uniforms.uGrain.value = part ? 0 : 0.026;
-    },
+    // A picture for another page to show in a doorway: the dark corners and the grain are left for that page to add.
+    glimpse(on) { grade.uniforms.uVig.value = on ? 0 : vignette; grade.uniforms.uGrain.value = on ? 0 : 0.026; },
+    // the size to draw at, where it may well be right already
+    fit(w, h) { if (w !== W || h !== H) resize(w, h); },
     get size() { return room; },
     // The first picture, a few pieces at a time with `pause()` in between, for a room that is built
     // while something else is on the screen.
