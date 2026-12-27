@@ -9,6 +9,7 @@ import {
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mulberry, canvasTex, wood, steel, leather, plaque } from './textures.js';
+import { indexed } from './lean.js';
 
 const shared = {};
 const once = (k, make) => (shared[k] ??= make());
@@ -28,7 +29,7 @@ export const mat = (k) => once(`m-${k}`, mats[k]);
 export function kit() {
   const by = new Map();
   const add = (m, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    const g = indexed(geo);
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz);
     g.translate(x, y, z);
@@ -341,7 +342,7 @@ export function makeShip() {
   const box = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, map: ribs(true), bumpMap: ribs(false), bumpScale: 0.8 }), rnd = mulberry(8);
   const cols = ['#c8662c', '#2f6f73', '#d9b46a', '#355a92', '#a63a32', '#cfc8ba', '#41724e'].map((c) => new Color(c));
   for (let x = 0; x < 8; x++) for (let z = 0; z < 4; z++) for (let y = 0; y < 3 + (x % 3 === 1 ? 1 : 0) - (x > 6 ? 1 : 0); y++) {
-    const g = new BoxGeometry(0.0305, 0.0118, 0.0128).toNonIndexed(), c = cols[Math.floor(rnd() * cols.length)], a = [];
+    const g = new BoxGeometry(0.0305, 0.0118, 0.0128), c = cols[Math.floor(rnd() * cols.length)], a = [];
     for (let i = 0; i < g.attributes.position.count; i++) a.push(c.r, c.g, c.b);
     g.setAttribute('color', new Float32BufferAttribute(a, 3));
     k.add(box, g, -0.098 + x * 0.0318, 0.0985 + y * 0.0123, -0.0202 + z * 0.0135);

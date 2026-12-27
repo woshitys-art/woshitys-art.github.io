@@ -189,7 +189,7 @@ export function makeBrochures() {
   const map = canvasTex(256, 128, (c) => { for (const x of [0, 128]) { c.fillStyle = '#8f8570'; c.fillRect(x, 0, 128, 128); c.fillStyle = '#18233c'; c.fillRect(x + 6, 6, 116, 74); c.fillStyle = '#c9a468'; c.textAlign = 'center'; c.font = '800 25px "Big Shoulders", sans-serif'; c.fillText('THE ART', x + 64, 40); c.fillText('HALLWAY', x + 64, 66); c.fillStyle = '#4a4232'; for (let i = 0; i < 4; i++) c.fillRect(x + 18, 90 + i * 8, 92 - i * 9, 2); } });
   const b = kit(), m = new MeshStandardMaterial({ map, roughness: 0.9 });
   [[-0.078, 0], [0.078, 0.06]].forEach(([x, t]) => b.add(m, new PlaneGeometry(0.135, 0.19).rotateZ(t), x, 1.012, 0.005, 0.5 - Math.PI / 2));
-  const s = b.done(); s.traverse((o) => { if (!o.isMesh) return; const uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (i < 6 ? 0 : 0.5)); });
+  const s = b.done(); s.traverse((o) => { if (!o.isMesh) return; const uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (i < uv.count / 2 ? 0 : 0.5)); });
   g.add(still(s), ground(0.5)); return g;
 }
 /** Thin brass lines let into the floor near each wall, and dark iron air vents. */

@@ -5,6 +5,7 @@ import {
   BoxGeometry, BufferGeometry, Color, DstAlphaFactor, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, MathUtils,
   MeshStandardMaterial, Object3D, Path, PlaneGeometry, ShaderMaterial, Shape, Vector3,
 } from 'three';
+import { behind } from './lean.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { canvasTex, hazeNoise } from './textures.js';
@@ -285,7 +286,8 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
   });
   const noise = hazeNoise(small ? 128 : 256);
   sky.uniforms.uNoise.value = noise;
-  place(NB, new PlaneGeometry(8, 5).translate(0, 2.7, -1.05), sky, windows);
+  // drawn after the walls, so only what shows through the panes is worked out
+  behind(place(NB, new PlaneGeometry(8, 5).translate(0, 2.7, -1.05), sky, windows), 'outside');
 
   // ---------- faint beams with dust, only for the windows nearest the visitor ----------
   const POWER = 0.055, beams = Array.from({ length: Math.min(2, NB) }, () => {
@@ -312,6 +314,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
       if (!b) { b = free.pop(); b.at = th; aim(b, th); }
       const on = MathUtils.smoothstep(edge - d, 0, 0.12 * scale);
       b.cone.uniforms.uPower.value = POWER * on;
+      b.cone.mesh.visible = on > 0;
       b.motes.material.uniforms.uGain.value = 0.8 * on;
     });
   }

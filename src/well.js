@@ -16,16 +16,17 @@ import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeFinish, screenMat } from './post.js';
+import { behind, gather, indexed, stillShadows } from './lean.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
 import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } from './props.js';
 import { makeBookend, makeCable, makeCans, makeConduit, makeLamp, makeMap, makePolaroids, makeRolls, makeSocket, makeStool } from './clutter.js';
 import './boot.js';
-import { projects, books } from './data.js';
+import { artworks, projects, books } from './data.js';
 import { makeClock } from './clock.js';
 import { openBook } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, go, isCovered, sideways, turnFirst } from './turn.js';
+import { ask, fetchAhead, go, isCovered, sideways, takeNote, turnFirst } from './turn.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -85,8 +86,8 @@ function startWell() {
 
   const canvas = document.getElementById('well');
   // the room is smoothed in the finish's own multisampled target; the screen itself only ever gets
-  // one flat picture, so smoothing it again would cost memory and time for nothing
-  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  // one flat picture, so smoothing it again, or a depth of its own, would cost memory and time for nothing
+  const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -117,7 +118,7 @@ function startWell() {
   );
   wall.position.y = FLOOR + shaftH / 2 - 0.5;
   wall.receiveShadow = true;
-  scene.add(wall);
+  scene.add(behind(wall, 'wall'));
 
   function gradientTex(w, h, paint) {
     const c = document.createElement('canvas');
@@ -180,7 +181,7 @@ function startWell() {
   floor.receiveShadow = true;
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = FLOOR;
-  scene.add(floor);
+  scene.add(behind(floor, 'floor'));
   // a dark steel skirting closes the joint between wall and floor, open at the door
   {
     const gap = 0.13, start = Math.PI / 2 - DOOR_ANGLE + gap;
@@ -234,7 +235,7 @@ function startWell() {
     const { map, surf } = plaque('Art gallery');
     const face = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalnessMap: surf, metalness: 0.7, emissive: 0xffd9a0, emissiveMap: map, emissiveIntensity: 0.55 });
     const brass = new MeshStandardMaterial({ color: 0x8a7040, roughness: 0.45, metalness: 0.9 });
-    const board = new Mesh(new BoxGeometry(1.36, 0.255, 0.035), [brass, brass, brass, brass, face, brass]);
+    const board = gather(new Mesh(new BoxGeometry(1.36, 0.255, 0.035), [brass, brass, brass, brass, face, brass]));
     sign.add(board);
     // a hooded lamp above it, on two short arms
     const hood = new Mesh(new CylinderGeometry(0.035, 0.035, 0.8, 20, 1, false, Math.PI, Math.PI), jambMat); hood.rotation.z = Math.PI / 2; hood.position.set(0, 0.2, 0.14); sign.add(hood);
@@ -322,7 +323,7 @@ function startWell() {
   // bezels behind every slot (one draw call)
   const bezels = new InstancedMesh(new BoxGeometry(SW + 0.1, SH + 0.1, 0.06), new MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.42, metalness: 0.4 }), slots.length);
   slots.forEach((s, i) => { place(dummy, s, 0.03); dummy.updateMatrix(); bezels.setMatrixAt(i, dummy.matrix); });
-  scene.add(bezels);
+  scene.add(behind(bezels, 'bezel'));
 
   // dark monitors: faint page wireframes that scroll, four variants
   const darkTextures = [];
@@ -439,6 +440,7 @@ function startWell() {
   // ---------- the film projector and its reels ----------
   const proj = buildProjector(PJ, TEX, scene.environment);
   scene.add(proj.group);
+  const keyShadow = stillShadows(renderer, spot, scene, proj.group, proj.head, proj.reels);
   const beamNow = { corners: broad.corners.map((c) => c.clone()) };
   const hoverCorners = [0, 1, 2, 3].map(() => new Vector3());
   const HC = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
@@ -510,7 +512,7 @@ function startWell() {
     board(SHW + 0.07, 0.03, SHD + 0.035, 0, SHH - 0.02, 0.006);
     for (const x of [-SHW / 2, SHW / 2]) board(0.07, SHH - 0.18, 0.02, x, SHH / 2 + 0.05, SHD / 2 + 0.005);   // face frame
     levels.forEach((y) => board(SHW + 0.02, 0.04, SHD, 0, y, 0));
-    shelf.add(new Mesh(mergeGeometries(parts), wood));
+    shelf.add(behind(new Mesh(mergeGeometries(parts), wood), 'shelf'));
   }
 
   const bookMeshes = [];
@@ -585,7 +587,7 @@ function startWell() {
     const { map, surf } = plaque(text);
     const brass = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalnessMap: surf, metalness: 0.7, emissive: 0xffe2b0, emissiveMap: map, emissiveIntensity: 0.34 });
     const edge = new MeshStandardMaterial({ color: 0x6d5832, roughness: 0.45, metalness: 0.9 });
-    const m = new Mesh(new BoxGeometry(0.5, 0.094, 0.01), [edge, edge, edge, edge, brass, edge]);
+    const m = gather(new Mesh(new BoxGeometry(0.5, 0.094, 0.01), [edge, edge, edge, edge, brass, edge]));
     m.position.set(0, y, SHD / 2 + 0.02);
     shelf.add(m);
   };
@@ -615,7 +617,7 @@ function startWell() {
       const spine = new MeshStandardMaterial({ map: spineTex(it.b), ...skin });
       const cover = new MeshStandardMaterial({ map: coverTex(it.b), ...skin });
       const plain = new MeshStandardMaterial({ color: new Color(it.b.color).multiplyScalar(0.6), ...skin });
-      const m = new Mesh(bookGeo(it.t, it.h, 0.28), [cover, plain, pageMat, pageMat, spine, pageMat]);
+      const m = gather(new Mesh(bookGeo(it.t, it.h, 0.28), [cover, plain, pageMat, pageMat, spine, pageMat]));
       m.position.copy(pos); m.rotation.copy(rot);
       m.userData = { book: it.b.id, slot: pos.clone(), rot: rot.clone(), pop: 0 };
       shelf.add(m); bookMeshes.push(m);
@@ -1307,10 +1309,14 @@ function startWell() {
     if (pShown > 0.9) goThroughDoor();
     else { stage.classList.add('leaving'); setTimeout(() => go('art.html', roomAgain), 600); }
   }));
-  addEventListener('pageshow', (e) => { if (e.persisted) roomAgain(); });
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    if (takeNote('land')) land();
+    roomAgain();
+  });
 
   // ---------- loop ----------
-  let last = performance.now(), beat = 0, covered = 0;
+  let last = performance.now(), beat = 0, covered = 0, aimed = 0, fetched = false;
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -1385,7 +1391,6 @@ function startWell() {
       // shadows are redrawn only when something that casts them has moved
       const moving = tapeFly || drag || flick > 0 || run.bump > 0 || spare.userData.fly || tapes.some((t) => t.userData.fly || (t.userData.out > 0 && t.userData.out < 1));
       if (moving) shelfSpot.shadow.needsUpdate = true;
-      if (moving || turned || (finish.level === 0 && pShown > 0.6 && beat % 2 === 0)) spot.shadow.needsUpdate = true;
       front.forEach((m) => {
         if (flying?.mesh === m) return;
         // the hovered screen comes forward off the wall
@@ -1404,17 +1409,28 @@ function startWell() {
       stepLife(now);
       stepBook(now);
       stepFlying(now);
+      // in a still room only the projector's reels turn; a book sliding out or the last hair of a
+      // turn of the projector means the still part of the shadow is out of date too
+      const aim = proj.group.rotation.y + proj.head.rotation.x;
+      if (shelfSpot.shadow.needsUpdate || Math.abs(aim - aimed) > 2e-5) { keyShadow.stale(); aimed = aim; }
+      if (moving || turned) keyShadow.redraw(false);
+      else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0) keyShadow.redraw(true);
       finish.render(now);
+      if (!fetched && pShown > 0.98) { fetched = true; setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
     } else finish.pause();
     requestAnimationFrame(frame);
   }
 
   // coming back from the art hallway: land at the bottom, by the door
-  if (location.hash === '#fall-end') {
-    history.replaceState(null, '', location.pathname);
+  function land() {
+    intro = rise = null;
     pTarget = 1; pShown = 1;
     document.documentElement.classList.add('falling');
     ask();
+  }
+  if (takeNote('land') || location.hash === '#fall-end') {
+    history.replaceState(null, '', location.pathname);
+    land();
   }
   loads.push(cat.ready.then(() => { shelfSpot.shadow.needsUpdate = true; return finish.compile(); }));
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
@@ -1519,7 +1535,7 @@ function bake(root, keep = new Set()) {
   (function walk(o) {
     if (keep.has(o)) return;
     if (o.isMesh) {
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const g = indexed(o.geometry);
       g.applyMatrix4(new Matrix4().multiplyMatrices(inv, o.matrixWorld));
       if (!byMat.has(o.material)) byMat.set(o.material, []);
       byMat.get(o.material).push(g); old.push(o);

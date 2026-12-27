@@ -96,11 +96,23 @@ export async function turnFirst() {
 // So while the screen is held sideways, the other page opens on top of this one instead, and
 // going back only takes it away. Everywhere else this is an ordinary link.
 const pageOf = (url) => url.pathname.split('/').pop() || 'index.html';
+// Notes one page leaves for the next: `door`, the hallway was entered from the room; `land`, put
+// the visitor by the door. Each is read once.
+const leaveNote = (key) => { try { sessionStorage.setItem(key, '1'); } catch { /* the ordinary way still works */ } };
+export const takeNote = (key) => { try { const was = !!sessionStorage.getItem(key); sessionStorage.removeItem(key); return was; } catch { return false; } };
+const byDoor = takeNote('door'), steps = history.length;
 /** Go to the other page. `onBack` puts this one right again if it was only covered. */
 export function go(href, onBack) {
   const url = new URL(href, location.href);
   if (inside) { parent.closeOver(url.hash); return; }
-  if (!ours || !document.fullscreenElement) { location.href = href; return; }
+  if (!ours || !document.fullscreenElement) {
+    // The browser usually still holds the room just as it was left, so going back to it is
+    // instant, where following the link builds it all again.
+    if (byDoor && history.length === steps) { leaveNote('land'); history.back(); return; }
+    if (pageOf(url) === 'art.html' && !root.classList.contains('plain-open')) leaveNote('door');
+    location.href = href;
+    return;
+  }
   back = onBack;
   over = document.createElement('iframe');
   over.className = 'over'; over.allow = 'fullscreen'; over.title = pageOf(url) === 'art.html' ? 'Art gallery' : 'The room';
@@ -108,6 +120,14 @@ export function go(href, onBack) {
   over.addEventListener('load', () => over?.contentWindow.focus());
   document.body.append(over);
   history.pushState({ over: true }, '');        // so the phone's back button comes back here
+}
+/** Fetch the other page's files while the visitor looks around, so the door opens without a wait. */
+export async function fetchAhead(href, pictures = []) {
+  if (navigator.connection?.saveData) return;
+  const get = (file, as = 'arrayBuffer') => fetch(file, { priority: 'low' }).then((r) => r[as]()).catch(() => '');
+  const page = new DOMParser().parseFromString(await get(href, 'text'), 'text/html');
+  page.querySelectorAll('link[rel="modulepreload"], link[rel="stylesheet"]').forEach((l) => get(l.getAttribute('href')));
+  pictures.forEach((src) => get(src));
 }
 /** True while the other page covers this one: nothing here needs drawing. */
 export const isCovered = () => !!over;

@@ -13,6 +13,8 @@
 <script>
   // Decide before paint whether the 3D well runs. Without WebGL or with reduced
   // motion the page is the plain version from the first frame.
+  // the words and pictures list, asked for now rather than after the script has arrived
+  window.early = fetch('content.json', { cache: 'no-cache' }).catch(function () { return {}; });
   (function () {
     var ok = false;
     try { var c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
@@ -36,7 +38,7 @@
     addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
-<link rel="modulepreload" href="js/well.js?v=cbcbda86">
+<link rel="modulepreload" href="js/well.js?v=495eaf8c">
 </head>
 <body class="page-well">
 <a class="skip" href="#about">Skip to the plain version</a>
@@ -208,6 +210,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js?v=cbcbda86" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
+<script type="module" src="js/well.js?v=495eaf8c" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

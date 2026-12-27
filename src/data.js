@@ -14,8 +14,10 @@ async function load() {
     const d = await draftContent().catch(() => null);
     if (d) { isDraft = true; return d; }
   }
-  const get = () => fetch('content.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(`content.json: ${r.status}`); return r.json(); });
-  return get().catch(get);        // one more try before giving up
+  const read = (r) => { if (!r.ok) throw new Error(`content.json: ${r.status}`); return r.json(); };
+  const get = () => fetch('content.json', { cache: 'no-cache' }).then(read);
+  // the page asks for it before this script has arrived (see its head); one more try before giving up
+  return (window.early ? window.early.then(read) : get()).catch(get);
 }
 
 export let content;

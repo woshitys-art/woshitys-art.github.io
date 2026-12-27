@@ -23,6 +23,8 @@ Live site: https://woshitys-art.github.io
 - `src/textures.js` paints every surface at load (steel, wood, plaster, concrete, leather, brass), 512 px at most.
 - `src/shaft.js` is the light you can see: the projector beam, its dust and the moonlight.
 - `src/post.js` is the shared film finish for the well and the hallway: bloom, tone, grain, and the automatic quality drop.
+- `src/lean.js` leaves out work nobody sees: lights that do not reach a surface, walls behind furniture, and the shadow of still things (it keeps a copy and redraws only the projector's reels).
+- The first picture of a room also draws what is out of view, so nothing has to be sent to the graphics card halfway down the fall. The room fetches the hallway's files while you look around, and the hallway's way out is the browser's own Back, which brings the room up at once.
 - `src/hall.js` paints a mirrored strip of the paintings for the floor to reflect, instead of rendering the room twice.
 - The library (`src/book.js`, `css/site.css`) is made of page elements, not WebGL. `src/bindings.js` paints its cloth, leather, page edges and wood, 256 px at most.
 - If frames stay slower than about 21 ms, the page lowers its own sharpness, twice at most and never below 0.8 of a pixel. It ignores slow frames while a dialog is open. Add `?quality=0`, `1` or `2` to the address to look at one level.

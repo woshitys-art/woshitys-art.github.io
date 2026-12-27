@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
+import { behind } from './lean.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { CAT, findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
@@ -82,7 +83,7 @@ function startHall() {
   const small = Math.min(innerWidth, innerHeight) < 600;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TEX = small ? 256 : 512;
-  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -128,8 +129,9 @@ function startHall() {
     const len = r * span;
     const skin = plasterMat(Math.round(len / 3.2), 1.2, side);
     if (r === RO) moon?.cutWall(skin);
-    ring(r, H - DADO, (H + DADO) / 2, skin).receiveShadow = true;
-    ring(r + into * 0.02, DADO, DADO / 2, panelMat(Math.round(len / 1.15), side)).receiveShadow = true;
+    const place = r === RO ? 'wall' : 'inner';
+    behind(ring(r, H - DADO, (H + DADO) / 2, skin), place).receiveShadow = true;
+    behind(ring(r + into * 0.02, DADO, DADO / 2, panelMat(Math.round(len / 1.15), side)), place).receiveShadow = true;
     moulding(r, into, [[0, 0.2], [0.05, 0.18], [0.06, 0.14], [0.075, 0.12], [0.075, 0]], trim);                                   // skirting
     moulding(r, into, [[0, DADO + 0.05], [0.05, DADO + 0.035], [0.07, DADO], [0.045, DADO - 0.03], [0.02, DADO - 0.06]], trim);   // chair rail
     moulding(r, into, [[0, H - 0.3], [0.05, H - 0.27], [0.07, H - 0.2], [0.2, H - 0.14], [0.24, H - 0.08], [0.24, H - 0.03], [0, H]], trim);  // cornice
@@ -152,7 +154,7 @@ function startHall() {
       g.fillStyle = l; g.fillRect(0, 0, w, h);
     }),
   }));
-  scene.add(vault);
+  scene.add(behind(vault, 'ceiling'));
   // plaster ribs crossing the vault, each on a small bracket
   {
     const sh = new Shape();
@@ -221,7 +223,7 @@ function startHall() {
   floor.rotation.x = -Math.PI / 2;
   floor.scale.y = -1;  // flip so angles match x = cos, z = sin
   floor.receiveShadow = true;
-  scene.add(floor);
+  scene.add(behind(floor, 'floor'));
 
   // ---------- end walls ----------
   function endWall(th, withDoor) {
@@ -230,7 +232,7 @@ function startHall() {
     const m = new Mesh(new PlaneGeometry(w, H + RISE + 0.1), plasterMat(1.6, 1.9, DoubleSide));
     m.position.y = (H + RISE + 0.1) / 2;
     m.receiveShadow = true;
-    g.add(m);
+    g.add(behind(m, 'wall'));
     if (withDoor) {
       const d = new Mesh(new PlaneGeometry(1.3, 2.5), doorwayMat(1.3, 2.5, { base: 0x4a2a12, glow: 0xffb566, lamp: 0xffc27a, art: 0, length: 6 }));
       d.position.set(0, 1.25, 0.02);

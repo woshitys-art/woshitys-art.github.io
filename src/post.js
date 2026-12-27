@@ -1,11 +1,9 @@
 // The finish every 3D room shares: ACES tone mapping, a light bloom, a soft vignette and
 // fine film grain, plus a quality level that steps down when frames stay slow.
-import { HalfFloatType, MathUtils, MeshBasicMaterial, NoBlending, Vector2, WebGLRenderTarget } from 'three';
-import { EffectComposer } from 'three-addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three-addons/postprocessing/RenderPass.js';
+import './lean.js';
+import { HalfFloatType, MathUtils, MeshBasicMaterial, NoBlending, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+import { FullScreenQuad } from 'three-addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three-addons/postprocessing/ShaderPass.js';
-import { ADD_LIGHT } from './shaft.js';
 
 // Bloom touches only what is brighter than a lit page (lens, LEDs, a highlighted slide).
 // The alpha channel says what to tone map: the room writes 1; pictures write 0 and keep
@@ -15,18 +13,34 @@ const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bl
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(PIXELS);
-  const composer = new EffectComposer(renderer, new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4 }));
-  composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.55, 0.85);
-  Object.assign(bloom.blendMaterial, ADD_LIGHT);
-  composer.addPass(bloom);
-  const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: vignette }, uGrain: { value: 0.026 } },
+  // only the colours are wanted afterwards, so the smoothed depth is thrown away, not copied
+  const room = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4, resolveDepthBuffer: false });
+  const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.55, 0.85), quad = new FullScreenQuad();
+  const paint = (target, material) => { renderer.setRenderTarget(target); quad.material = material; quad.render(renderer); };
+  // The glow, left in a small picture of its own for the last pass to add. (The pass that comes
+  // with three.js adds it to the room first, which smooths every pixel of the room a second time.)
+  function glow() {
+    const { highPassUniforms, materialHighPassFilter, renderTargetBright, separableBlurMaterials, renderTargetsHorizontal: across, renderTargetsVertical: down, compositeMaterial } = bloom;
+    highPassUniforms.tDiffuse.value = room.texture;
+    paint(renderTargetBright, materialHighPassFilter);
+    let from = renderTargetBright;
+    separableBlurMaterials.forEach((m, i) => {
+      m.uniforms.colorTexture.value = from.texture; m.uniforms.direction.value = UnrealBloomPass.BlurDirectionX; paint(across[i], m);
+      m.uniforms.colorTexture.value = across[i].texture; m.uniforms.direction.value = UnrealBloomPass.BlurDirectionY; paint(down[i], m);
+      from = down[i];
+    });
+    compositeMaterial.uniforms.bloomStrength.value = bloom.strength;
+    compositeMaterial.uniforms.bloomRadius.value = bloom.radius;
+    paint(across[0], compositeMaterial);
+  }
+  const grade = new ShaderMaterial({
+    uniforms: { tDiffuse: { value: room.texture }, tGlow: { value: bloom.renderTargetsHorizontal[0].texture }, uGlow: { value: 1 }, uTime: { value: 0 }, uVig: { value: vignette }, uGrain: { value: 0.026 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uVig, uGrain; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse, tGlow; uniform float uTime, uVig, uGrain, uGlow; varying vec2 vUv;
       float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main(){
         vec4 c = texture2D(tDiffuse, vUv);
+        if (uGlow > 0.5) c.rgb += texture2D(tGlow, vUv).rgb;
         vec2 q = (vUv - 0.5) * vec2(1.0, 0.9);
         vec3 raw = max(c.rgb, 0.0) * (1.0 - uVig * smoothstep(0.26, 0.78, length(q)));
         vec3 room = raw;
@@ -40,7 +54,6 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
         gl_FragColor.rgb += g * uGrain * (1.0 - 0.75 * lum);
       }`,
   });
-  composer.addPass(grade);
 
   // ?quality=0, 1 or 2 pins a level, for checking how each one looks
   const pinned = new URLSearchParams(location.search).get('quality');
@@ -57,8 +70,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     const pr = Math.max(full * LEVELS[level].px, Math.min(full, 0.8));
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(pr);
-    composer.setSize(w, h);
+    room.setSize(Math.floor(w * pr), Math.floor(h * pr));
     bloom.setSize((w * pr) / 2, (h * pr) / 2);      // glow is soft anyway, so work at half size
     onResize(w, h, h * pr);
   }
@@ -66,7 +78,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   // cause (battery saver, a busy computer), so full quality comes back for good.
   function setLevel(q) {
     level = q;
-    bloom.enabled = LEVELS[q].bloom;
+    grade.uniforms.uGlow.value = LEVELS[q].bloom ? 1 : 0;
     onLevel(q);
     resize();
   }
@@ -87,20 +99,33 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     }
   }
 
+  // The first picture also draws what is out of view. It looks the same, but every shape and
+  // texture is on the graphics card before the visitor moves, so none is sent halfway there.
+  let warm = false;
+  function drawAll() {
+    const seen = [];
+    scene.traverse((o) => { if (o.frustumCulled) { seen.push(o); o.frustumCulled = false; } });
+    renderer.render(scene, camera);
+    seen.forEach((o) => { o.frustumCulled = true; });
+  }
+
   return {
     get level() { return level; },
     resize,
     start(w, h) { W = w; H = h; setLevel(level); },
     // build every shader before the first frame, so nothing stalls on the way
     compile() {
-      renderer.setRenderTarget(composer.readBuffer);
+      renderer.setRenderTarget(room);
       const done = renderer.compileAsync(scene, camera).catch(() => {});
       renderer.setRenderTarget(null);
       return done;
     },
     render(now) {
       grade.uniforms.uTime.value = (now % 10000) / 1000;
-      composer.render();
+      renderer.setRenderTarget(room);
+      if (warm) renderer.render(scene, camera); else { warm = true; drawAll(); }
+      if (LEVELS[level].bloom) glow();
+      paint(null, grade);
       // an open dialog slows the page for its own reasons: do not judge the room by it
       if (document.querySelector('dialog[open]')) { rest(); return; }
       if (last) watchPace(now - last, now);

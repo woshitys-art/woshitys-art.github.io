@@ -12,13 +12,15 @@
 <link rel="stylesheet" href="css/site.css?v=d2e98475">
 <link rel="stylesheet" href="css/hall.css?v=cd594315">
 <script>
+  // the words and pictures list, asked for now rather than after the script has arrived
+  window.early = fetch('content.json', { cache: 'no-cache' }).catch(function () { return {}; });
   (function () {
     var ok = false;
     try { var c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) {}
     if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no3d');
   })();
 </script>
-<link rel="modulepreload" href="js/hall.js?v=59fe1348">
+<link rel="modulepreload" href="js/hall.js?v=09f6b4c7">
 </head>
 <body class="page-hall">
 <a class="skip" href="#list">Skip to the list of artworks</a>
@@ -91,6 +93,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/hall.js?v=59fe1348"></script>
+<script type="module" src="js/hall.js?v=09f6b4c7"></script>
 </body>
 </html>
