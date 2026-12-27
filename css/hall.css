@@ -5,11 +5,13 @@
 .hall { position: relative; height: 100svh; overflow: hidden; background: var(--navy); }
 #hall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 #hall-canvas.dragging { cursor: grabbing; }
-.hall .veil { background: #05070b; opacity: 1; transition: opacity 1s ease-out; }
+.hall .veil { background: url(../img/hall-still.webp) center / cover, #05070b; opacity: 1; transition: opacity 1s ease-out; }
+/* a blurred picture of the first view stands in while the hallway is built (tools/gallery-still.mjs) */
+@media (orientation: portrait) { .hall .veil { background-image: url(../img/hall-still-tall.webp); } }
 .hall.ready .veil { opacity: 0; }
 /* built out of sight: the whole page fades in, so there is no dark to lift */
 .hall.lit .veil { opacity: 0; transition: none; }
-.hall.leaving .veil { opacity: 1; transition-duration: .6s; }
+.hall.leaving .veil { opacity: 1; transition-duration: .6s; background: #05070b; }
 
 .hall-ui { position: absolute; inset: 0; pointer-events: none; }
 .hall-ui > * { pointer-events: auto; }
