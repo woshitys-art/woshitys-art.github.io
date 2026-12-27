@@ -557,7 +557,7 @@ export function makeStatue(name) {
   k.add(mat('brass'), new BoxGeometry(0.325, 0.008, 0.325), 0, 0.945, 0);
   g.add(k.done());
   const { map, surf } = plaque(name);
-  const plate = new Mesh(new PlaneGeometry(0.2, 0.0375), new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalness: 0.8, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.18 }));
+  const plate = new Mesh(new PlaneGeometry(0.2, 0.0375), new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalnessMap: surf, metalness: 0.7, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.26 }));
   plate.position.set(0, 0.82, 0.1625); g.add(plate);
   const cat = makeCat({ bronze: true });
   cat.group.scale.setScalar(1.45); cat.group.position.y = 0.995; g.add(cat.group);

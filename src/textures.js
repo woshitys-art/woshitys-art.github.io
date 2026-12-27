@@ -186,13 +186,15 @@ export function hazeNoise(size) {
   }, false);
 }
 
-// an aged brass plaque with punched, darkened lettering. Redrawn when the fonts arrive.
+// a satin brass plaque with lettering filled in black enamel: the letters are neither metal nor
+// shiny, so no reflection washes them out. Redrawn when the fonts arrive.
 export function plaque(text) {
   const W = 512, H = 96;
   const rnd = mulberry(171);
   const streaks = Array.from({ length: 240 }, () => [rnd() * H, rnd() * W, 60 + rnd() * 300, rnd()]);
+  const size = text.length > 9 ? 62 : 66;
   const letters = (g, style, dy = 0) => {
-    g.fillStyle = style; g.font = '700 50px "Big Shoulders", "Arial Narrow", sans-serif';
+    g.fillStyle = style; g.font = `800 ${size}px "Big Shoulders", "Arial Narrow", sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '5px';
     g.fillText(text.toUpperCase(), W / 2, H / 2 + 3 + dy);
   };
@@ -204,18 +206,18 @@ export function plaque(text) {
   };
   const colour = (g) => {
     const l = g.createLinearGradient(0, 0, W, H);
-    l.addColorStop(0, '#7d6538'); l.addColorStop(0.45, '#97804e'); l.addColorStop(1, '#6b5530');
+    l.addColorStop(0, '#a88a4e'); l.addColorStop(0.45, '#c2a566'); l.addColorStop(1, '#977b45');
     g.fillStyle = l; g.fillRect(0, 0, W, H);
     streaks.forEach(([y, x, len, k]) => { g.fillStyle = k > 0.5 ? 'rgba(214,190,134,.10)' : 'rgba(38,28,10,.13)'; g.fillRect(x - len / 2, y, len, 1); });
     g.strokeStyle = 'rgba(34,24,8,.65)'; g.lineWidth = 3; g.strokeRect(9, 9, W - 18, H - 18);
-    letters(g, 'rgba(226,204,150,.55)', 1.5); letters(g, '#1c1407');
+    letters(g, 'rgba(255,238,190,.6)', 2); letters(g, '#0b0703');
     screws(g, '#8d7748', '#2a1f0c');
   };
   const height = (g) => {
     g.fillStyle = 'rgb(170,100,255)'; g.fillRect(0, 0, W, H);
     streaks.forEach(([y, x, len, k]) => { g.fillStyle = `rgba(${k > 0.5 ? 190 : 150},${k > 0.5 ? 85 : 135},255,.4)`; g.fillRect(x - len / 2, y, len, 1); });
     g.strokeStyle = 'rgb(70,170,255)'; g.lineWidth = 3; g.strokeRect(9, 9, W - 18, H - 18);
-    letters(g, 'rgb(40,215,255)');
+    letters(g, 'rgb(110,240,0)');
     screws(g, 'rgb(230,90,255)', 'rgb(60,200,255)');
   };
   const map = canvasTex(W, H, colour), surf = canvasTex(W, H, height, false);

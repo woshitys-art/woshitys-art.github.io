@@ -221,8 +221,8 @@ export function makeBelongings() {
 /** A brass plate with a raised number. */
 export function makeNumber(n) {
   const map = canvasTex(128, 80, (c, w, h) => {
-    c.fillStyle = '#6b512b'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8c6c3a'; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 46px "Big Shoulders", sans-serif'; c.fillStyle = '#1e1409'; c.fillText(n, w / 2 + 1.5, h / 2 + 5); c.fillStyle = '#c39a58'; c.fillText(n, w / 2, h / 2 + 3);
+    c.fillStyle = '#b3935a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#5a431f'; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 58px "Big Shoulders", sans-serif'; c.fillStyle = 'rgba(255,238,190,.6)'; c.fillText(n, w / 2, h / 2 + 6); c.fillStyle = '#0b0703'; c.fillText(n, w / 2, h / 2 + 4);
   });
   const m = new Mesh(new BoxGeometry(0.16, 0.1, 0.008), [0, 0, 0, 0, 1, 0].map((f) => (f ? new MeshStandardMaterial({ map, roughness: 0.55, metalness: 0.55, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.2 }) : dullBrass())));
   m.position.z = 0.004; return m;

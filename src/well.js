@@ -228,7 +228,7 @@ function startWell() {
   const sign = new Object3D();
   {
     const { map, surf } = plaque('Art gallery');
-    const face = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalness: 0.7, emissive: 0xffd9a0, emissiveMap: map, emissiveIntensity: 0.75 });
+    const face = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalnessMap: surf, metalness: 0.7, emissive: 0xffd9a0, emissiveMap: map, emissiveIntensity: 0.55 });
     const brass = new MeshStandardMaterial({ color: 0x8a7040, roughness: 0.45, metalness: 0.9 });
     const board = new Mesh(new BoxGeometry(1.36, 0.255, 0.035), [brass, brass, brass, brass, face, brass]);
     sign.add(board);
@@ -579,7 +579,7 @@ function startWell() {
   // the bottom row holds the project reels
   const nameplate = (text, y) => {
     const { map, surf } = plaque(text);
-    const brass = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalness: 0.85, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14 });
+    const brass = new MeshStandardMaterial({ map, bumpMap: surf, bumpScale: 1.6, roughnessMap: surf, roughness: 1, metalnessMap: surf, metalness: 0.7, emissive: 0xffe2b0, emissiveMap: map, emissiveIntensity: 0.34 });
     const edge = new MeshStandardMaterial({ color: 0x6d5832, roughness: 0.45, metalness: 0.9 });
     const m = new Mesh(new BoxGeometry(0.5, 0.094, 0.01), [edge, edge, edge, edge, brass, edge]);
     m.position.set(0, y, SHD / 2 + 0.02);
