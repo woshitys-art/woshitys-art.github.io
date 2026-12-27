@@ -19,7 +19,7 @@ import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js'
 import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
-import { ask, breathe, curtain, go, isCovered, isAwaited, isInside } from './turn.js';
+import { ask, breathe, curtain, go, isCovered, isAwaited, isInside, rest } from './turn.js';
 import { makeGait } from './gait.js';
 
 const root = document.documentElement;
@@ -91,11 +91,13 @@ async function startHall() {
   renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  await breathe();
   const scene = new Scene();
   scene.background = new Color(0x070b14);
   scene.fog = new Fog(0x070b14, 7, 30);
   const camera = new PerspectiveCamera(56, 1, 0.05, 80);
   scene.environment = hallReflections(renderer);
+  await breathe();
   scene.environmentIntensity = 0.6;
   scene.add(new HemisphereLight(0x5571a6, 0x3a2a1c, 1.7));
 
@@ -116,7 +118,10 @@ async function startHall() {
 
   await breathe();
   // ---------- walls: plaster above, panelling below, mouldings between ----------
-  const plasterSet = plaster(TEX), panelSet = panelling(TEX);
+  const plasterSet = plaster(TEX);
+  await breathe();
+  const panelSet = panelling(TEX);
+  await breathe();
   const tiled = (set, x, y) => { const o = { map: set.map.clone(), surf: set.surf.clone() }; o.map.repeat.set(x, y); o.surf.repeat.set(x, y); return o; };
   const plasterMat = (x, y, side) => { const t = tiled(plasterSet, x, y); return new MeshStandardMaterial({ color: 0x7c93bd, map: t.map, bumpMap: t.surf, bumpScale: 1.3, roughnessMap: t.surf, roughness: 1, side }); };
   const panelMat = (x, side) => { const t = tiled(panelSet, x, 1); return new MeshStandardMaterial({ color: 0x5d73a0, map: t.map, bumpMap: t.surf, bumpScale: 3, roughnessMap: t.surf, roughness: 1, side }); };
@@ -129,6 +134,7 @@ async function startHall() {
   const bays = findBays(plan.filter((p) => p.wall === 'outer').map((p) => ({ th: p.th, w: sizeOf(artworks[p.art]).w })), RO);
   const moon = bays.length ? makeMoonlight({ scene, bays, radius: RO, inner: RI, small, plaster: plasterMat(0.5, 1, DoubleSide), trim, seeds: mulberry(41), start: WALL_B }) : null;
   for (const [r, into, side] of [[RO, -1, BackSide], [RI, 1, FrontSide]]) {
+    await rest();
     const len = r * span;
     const skin = plasterMat(Math.round(len / 3.2), 1.2, side);
     if (r === RO) moon?.cutWall(skin);
@@ -183,6 +189,7 @@ async function startHall() {
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
   });
   const oak = herringbone(TEX);
+  await breathe();
   for (const t of [oak.map, oak.surf]) { t.repeat.set((12 * RO) / 14, (12 * RO) / 14); t.rotation = Math.PI / 4; }
   const floorMat = new MeshStandardMaterial({ color: 0xc9b39a, map: oak.map, bumpMap: oak.surf, bumpScale: 0.22, roughnessMap: oak.surf, roughness: 1, side: DoubleSide });
   floorMat.onBeforeCompile = (sh) => {
@@ -264,6 +271,7 @@ async function startHall() {
   // ---------- paintings ----------
   const loader = new TextureLoader();
   const metal = steel(TEX);
+  await breathe();
   const gilt = new MeshStandardMaterial({ color: 0xe0b260, map: metal.map, bumpMap: metal.surf, bumpScale: 0.35, roughnessMap: metal.surf, roughness: 0.72, metalness: 0.92, side: DoubleSide });
   const slip = new MeshStandardMaterial({ color: 0x15110d, roughness: 0.55, metalness: 0.1 });
   const lampMat = new MeshStandardMaterial({ color: 0x9a7436, map: metal.map, roughnessMap: metal.surf, roughness: 0.6, metalness: 0.95, side: DoubleSide });
@@ -283,7 +291,8 @@ async function startHall() {
   const LAMPS = 4;
   const blank = canvasTex(4, 4, (g, w, h) => { g.fillStyle = '#1a2136'; g.fillRect(0, 0, w, h); });
   const pickables = [], loads = [], stops = [], dusts = [], hung = [];
-  plan.forEach((p, idx) => {
+  for (const [idx, p] of plan.entries()) {
+    await rest();
     const a = p.art >= 0 ? artworks[p.art] : null;
     const { w, h } = sizeOf(a);
     const g = new Group();
@@ -329,7 +338,7 @@ async function startHall() {
     dusts.push({ cone, motes });
     hung.push({ p, w, h, forward, map, ly, g, face, motes, from, to, a });
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
-  });
+  }
 
   if (moon) dusts.push(...moon.motes);
 
@@ -348,32 +357,43 @@ async function startHall() {
   if (inner.length > 1) {
     const s = makeStatue('Bastet'), at = (inner[0].th + inner[1].th) / 2;
     stand(s, at, RI + 0.36, 0.8); s.lookAt(s.position.x * 2, 0, s.position.z * 2);
+    await rest();
   }
-  bays.forEach((at, i) => { if (i % 2) return; const b = makeBench(); stand(b, at, RO - 0.5, 2.3, 0.95); b.lookAt(0, 0, 0);
-    if (i) return;
+  for (const [i, at] of bays.entries()) {
+    if (i % 2) continue;
+    const b = makeBench(); stand(b, at, RO - 0.5, 2.3, 0.95); b.lookAt(0, 0, 0);
+    await rest();
+    if (i) continue;
     const left = makeBelongings(); left.position.set(-0.3, 0.485, 0); b.add(left);
-  });
+    await rest();
+  }
   // a plant past the far end of the bench, kept below the sill
   let plant = null;
   if (bays.length) { plant = makePalm(9); plant.group.scale.setScalar(0.56); plant.group.add(ground(1.05, 1.05, 1)); stand(plant.group, bays[0] - 1.38 / RO, RO - 0.42); }
+  await rest();
   // low ropes before the first two works on the right
-  hung.filter((o) => o.p.wall === 'outer' && o.a).slice(0, 2).forEach((o) => { const r = makeRope(o.w + 0.35); stand(r, o.p.th, RO - 0.85); r.lookAt(0, 0, 0); });
+  for (const o of hung.filter((o) => o.p.wall === 'outer' && o.a).slice(0, 2)) { const r = makeRope(o.w + 0.35); stand(r, o.p.th, RO - 0.85); r.lookAt(0, 0, 0); await rest(); }
   // a raised brass number beside each work, set flush to the curve of the wall
-  hung.forEach((o) => {
-    if (!o.a) return;
+  for (const o of hung) {
+    if (!o.a) continue;
+    await rest();
     const out = o.p.wall === 'outer', x = o.w / 2 + 0.34, bend = out ? -1 / RO : 1 / RI, m = makeNumber(o.p.art + 1);
     m.position.set(x, Math.max(PY - o.h / 2 + 0.06, DADO + 0.24), (-x * x * bend) / 2 + (out ? -0.012 - o.forward : -0.014)); m.rotation.y = x * bend; o.g.add(m);
-  });
+  }
+  await rest();
   {
     const b = makeBrochures(), at = along(LAST + 0.44), eye = along(LAST + 0.05);
     stand(b, at, RC - 1.3); b.lookAt(Math.cos(eye) * RC, 0, Math.sin(eye) * RC);
   }
+  await rest();
   scene.add(makeInlay(RI, RO, WALL_B, span, inner.map((p) => [p.th, RI + 0.38])));
+  await rest();
   {
     const e = makeEasel(), at = along(LAST + 0.33);
     stand(e, at, RO - 1.0, 1.7);
     const eye = along(LAST - 0.05); e.lookAt(Math.cos(eye) * (RC - 0.4), 0, Math.sin(eye) * (RC - 0.4));
   }
+  await rest();
   let cat = null;
   if (moon) {
     const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
@@ -461,6 +481,7 @@ async function startHall() {
       strips[k].needsUpdate = true;
     });
   }
+  await rest();
   paintStrips();
 
   await breathe();
@@ -643,6 +664,7 @@ async function startHall() {
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
   finish.start(hall.clientWidth, hall.clientHeight);
+  await breathe();
   const shaders = () => (isInside ? finish.compileInTurn(breathe, () => (isAwaited() ? 4 : 1)) : finish.compile());
   const inTurn = shaders(); loads.push(inTurn);       // the cat's own shaders follow when she has arrived
   loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return inTurn; }).then(shaders));

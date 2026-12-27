@@ -152,6 +152,12 @@ window.overLoaded = (look) => { loaded = true; peek = look; return over ? null :
 export const curtain = (look) => (inside ? parent.overLoaded?.(look) : null);
 /** Lets the page underneath draw a frame, so building this one out of sight never holds it up. */
 export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, parent.inNoHurry?.() ? 40 : 12)) : null);
+/** The same between small jobs, but only once they have added up to half a frame. */
+let since = 0;
+export async function rest() {
+  if (!inside || performance.now() - since < 8) return;
+  await breathe(); since = performance.now();
+}
 /** On the page out of sight: someone is on the way here. */
 export const isAwaited = () => inside && !parent.inNoHurry?.();
 /** Fetch the other page's files while the visitor looks around, so the door opens without a wait. */

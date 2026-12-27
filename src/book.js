@@ -78,9 +78,12 @@ function footing(b, i, plain) {
   return all;
 }
 
+// cloth, leather, paper and wood: painted ahead in small pieces, or all at once when a book cannot wait
+const cloths = {}, painting = paintBindings(cloths);
 function build() {
   dlg = el('dialog', 'library');
-  paintBindings(dlg);
+  while (!painting.next().done);
+  for (const [k, v] of Object.entries(cloths)) dlg.style.setProperty(k, v);
   dlg.setAttribute('aria-label', 'Certificates and events');
   dlg.innerHTML = `
     <div class="lib-glow"></div><div class="lib-glow next"></div>
@@ -224,6 +227,11 @@ export function keepsakesAhead() {
 let behindPic = '';
 const STACK1 = 512 / 257, STACK2 = 512 / 205;
 function behind() {
+  paintBehind();
+  const d = el('div', 'behind'); d.style.backgroundImage = behindPic; d.setAttribute('aria-hidden', 'true');
+  return d;
+}
+function paintBehind() {
   if (!behindPic) {
     const c = document.createElement('canvas'), g = c.getContext('2d'), r = (n) => { const x = Math.sin(n * 127.1) * 43758.5; return x - Math.floor(x); };
     c.width = 1024; c.height = 256; g.filter = 'blur(1.6px)';
@@ -239,8 +247,6 @@ function behind() {
     }
     behindPic = `url(${c.toDataURL('image/webp', 0.8)})`;
   }
-  const d = el('div', 'behind'); d.style.backgroundImage = behindPic; d.setAttribute('aria-hidden', 'true');
-  return d;
 }
 
 function keepsake(id, tall, ratio) {
@@ -642,9 +648,15 @@ function back() {
   dlg.close();
 }
 
-/** Build the library out of sight, so opening it later is instant. */
-export function readyLibrary() {
-  if (dlg) return;
+/** Build the library out of sight, so opening it later is instant: a little between one frame and the next. */
+let readying = false;
+export async function readyLibrary() {
+  if (dlg || readying) return;
+  readying = true;
+  const pause = () => new Promise((ok) => setTimeout(ok, 25));
+  while (!painting.next().done) await pause();
+  paintBehind(); await pause();
+  if (dlg) return;             // a book was opened meanwhile
   build();
   setShelf(shelfId);
 }
