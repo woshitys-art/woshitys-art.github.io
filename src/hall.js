@@ -10,7 +10,7 @@ import {
   ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
-import { makeFinish, screenMat } from './post.js';
+import { makeFinish, makePacer, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { CAT, findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
@@ -628,7 +628,9 @@ function startHall() {
   loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return finish.compile(); }));
 
   let last = performance.now();
+  const due = makePacer();
   function frame(now) {
+    if (!due(now)) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!document.hidden && !isCovered() && scrollY < innerHeight) {
       if (glide) {
