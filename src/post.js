@@ -132,6 +132,26 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
       renderer.setRenderTarget(null);
       return Promise.all(all);
     },
+    // The first picture, a few pieces at a time with `pause()` in between, for a room that is built
+    // while something else is on the screen.
+    async firstPicture(pause, share = 6) {
+      const all = [], lights = [];
+      scene.traverse((o) => { if (o.isLight) { if (o.castShadow) lights.push(o); } else if (o.material) all.push(o); });
+      const layers = all.map((o) => o.layers.mask), culled = all.map((o) => o.frustumCulled);
+      const only = (from, to) => all.forEach((o, i) => { o.layers.mask = i >= from && i < to ? layers[i] : 0; });
+      const { width, height } = room;
+      room.viewport.set(0, 0, 32, 32); room.scissor.set(0, 0, 32, 32); room.scissorTest = true;      // a stamp is enough to send it all
+      for (let i = 0; i < all.length; i += share) {
+        only(i, i + share);
+        all.slice(i, i + share).forEach((o) => { o.frustumCulled = false; });
+        renderer.setRenderTarget(room); renderer.render(scene, camera);
+        all.forEach((o, k) => { o.layers.mask = layers[k]; o.frustumCulled = culled[k]; });     // nothing is left half hidden
+        await pause();
+      }
+      room.viewport.set(0, 0, width, height); room.scissor.set(0, 0, width, height); room.scissorTest = false;
+      lights.forEach((l) => { l.shadow.needsUpdate = true; });
+      warm = true;
+    },
     // something new has joined the room: send it to the graphics card with the next picture
     joined() { warm = false; },
     render(now) {

@@ -27,7 +27,7 @@ import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, fetchAhead, go, isCovered, prepare, prepared, sideways, takeNote, turnFirst } from './turn.js';
+import { ask, FADE, fetchAhead, go, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
 import { makeGait } from './gait.js';
 import { makeQuay } from './quay.js';
 
@@ -1006,7 +1006,8 @@ function startWell() {
   }
 
   // ---------- the quay round the mouth of the well ----------
-  const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small });
+  const frozen = new URLSearchParams(location.search).get('still');      // ?still=12 holds the harbour at 12 seconds, for tools/opening.mjs
+  const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small, from: +frozen || 0 });
   scene.add(quay.group);
   {
     const steel = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.6, side: BackSide });
@@ -1062,15 +1063,16 @@ function startWell() {
   const PACE = 1.2;                        // metres a second: calm, one foot after the other
   const LONGEST = 5500, CALM = 1.7;        // milliseconds for the longest walk; steps a second
   // A walk across the room: { from, to, k, dur, until, then }. If `until` says that what waits at the
-  // end is not ready, the last steps slow down. The view stays at the end until something else is set.
+  // end is not ready, the last steps slow down. A walk `through` a door keeps its pace to the end and
+  // calls `then` FADE milliseconds before it. The view stays at the end until something else is set.
   let override = null, near = 0;           // near: how far the visitor has come up to the shelf
   const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
-  function walk(to, pace, { then, until, shelf } = {}) {
-    const from = here(), far = from.pos.distanceTo(to.pos);
-    const dur = MathUtils.clamp((far / pace / (1 - START)) * 1000, 1200, LONGEST);
+  function walk(to, pace, { then, until, shelf, through } = {}) {
+    const from = here(), far = from.pos.distanceTo(to.pos), rests = 1 - START * (through ? 0.5 : 1);
+    const dur = MathUtils.clamp((far / pace / rests) * 1000, 1200, LONGEST);
     // a longer way takes longer steps, not quicker ones
-    const stride = Math.max(0.75, far / (dur / 1000) / (1 - START) / CALM);
-    override = { from, to, k: 0, dur, stride, then, until, shelf };
+    const stride = Math.max(0.75, far / (dur / 1000) / rests / CALM);
+    override = { from, to, k: 0, dur, stride, then, until, shelf, through, pace: 1, due: through ? 1 - FADE / dur : 1, speed: far / (dur / 1000) / rests };
     return dur;
   }
   // how far along the way at time k: sets off, keeps one even pace, comes to a stop
@@ -1079,18 +1081,21 @@ function startWell() {
     if (k > 0.5) return 1 - stroll(1 - k);
     return k < START ? (k * k) / (2 * START * (1 - START)) : (k - START / 2) / (1 - START);
   }
+  const onward = (k) => (k < START ? (k * k) / (2 * START) : k - START / 2) / (1 - START / 2);      // the same, without the stop
   function stepWalk(ms) {
-    const o = override, before = stroll(o.k);
+    const o = override, way = o.through ? onward : stroll, before = way(o.k);
     if (o.k < 1) {
-      const pace = !o.until || o.until() ? 1 : MathUtils.clamp((0.93 - o.k) / 0.35, 0.02, 1);
-      o.k = Math.min(1, o.k + (Math.min(ms, 100) / o.dur) * pace);
+      const free = !o.then || !o.until || o.until(), stop = Math.min(0.93, o.due);
+      const pace = free ? 1 : MathUtils.clamp((stop - o.k) / 0.35, 0.02, 1);
+      o.pace += (pace - o.pace) * (1 - Math.exp(-ms / 250));           // the feet slow down and set off again gently
+      o.k = Math.min(free ? 1 : Math.max(o.k, stop), o.k + (Math.min(ms, 100) / o.dur) * o.pace);
     }
-    const e = stroll(o.k);
+    const e = way(o.k);
     cur.pos.lerpVectors(o.from.pos, o.to.pos, e);
-    gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { stride: o.stride, most: Math.min(1, (1 - o.k) * 5) });
+    gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { stride: o.stride, most: o.through ? 1 : Math.min(1, (1 - o.k) * 5) });
     cur.dir.lerpVectors(o.from.dir, o.to.dir, MathUtils.smootherstep(o.k, 0, 0.6)).normalize();
     cur.roll = 0;
-    if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
+    if (o.k >= o.due && o.then) { const f = o.then; o.then = null; f(); }
   }
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
@@ -1457,9 +1462,12 @@ function startWell() {
     const start = here(), target = door.position.clone().setY(LAND_Y), late = performance.now() + 9000;
     const dir = target.clone().sub(start.pos).normalize();
     const ready = () => prepared() || performance.now() > late;
-    walk({ pos: start.pos.clone().lerp(target, 0.93), dir }, PACE, { until: ready, then: () => {
+    // it stops for nothing: the gallery fades in over the last steps, and its own first steps carry on
+    walk({ pos: target.addScaledVector(dir, -0.25), dir }, PACE, { until: ready, through: true, then: () => {
+      const { amp, phase } = gait.now, way = { pace: override.speed * override.pace, amp, phase };
+      if (seamless()) { go('art.html', roomAgain, way); return; }
       stage.classList.add('leaving');
-      setTimeout(() => go('art.html', roomAgain), 420);
+      setTimeout(() => go('art.html', roomAgain, way), FADE);
     } });
   }
   document.querySelectorAll('[data-door]').forEach((a) => a.addEventListener('click', (e) => {
@@ -1504,7 +1512,7 @@ function startWell() {
       }
       applyPose(dt);
       overlays(pShown);
-      if (quay.group.visible = pShown < 0.3 || !stage.classList.contains('ready')) quay.step((now / 1000) % 10000);
+      if (quay.group.visible = pShown < 0.3 || !stage.classList.contains('ready')) quay.step(frozen === null ? dt : 0);
       // recordings speed up with the fall
       const s = 0.02 + speed * 1.6;
       darkTextures.forEach((t, k) => { t.offset.y = (t.offset.y + dt * s * (0.8 + k * 0.15)) % 1; });

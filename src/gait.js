@@ -38,6 +38,8 @@ export function makeGait({ off = false } = {}) {
     shift(camera, side) { camera.position.addScaledVector(side, x); camera.position.y += y; },
     // after it is aimed
     tilt(camera) { if (amp) { camera.rotateX(pitch); camera.rotateZ(roll); } },
+    // carry on in step with a walk that began on another page
+    follow(walk) { if (!off && walk) ({ phase, amp } = walk); },
     get now() { return { x, y, roll, pitch, amp, phase }; },
   };
 }

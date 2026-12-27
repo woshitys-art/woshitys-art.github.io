@@ -69,8 +69,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ready .veil { opacity: 0; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
 /* a picture of the opening view, there at once; the real one fades in over it (tools/opening.mjs) */
-.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRuIAAABXRUJQVlA4INYAAAAQBgCdASooABMAPrVSnkynJKKiKrgKAOAWiUAW2QQzlj2eM6aXkoQnhl8EmRfrKAdSxrJXbU4MBQAA/vlOa1OzBPI/cmlZvyvVfZhPucNmmPPm9xfA5QZjil+Pj/dmQqsJfQ6AN01VVrAyi4VrLXOxSsr6iZtGxe0FfIBIgZs/iuixTNFixUDeXHZer4W5giZNnIpreEnybthNWAKtYh+IcdnJ/X/t/20z3GYCUjZ62msMnA03mmbrw1HYA06B435Yg4vKOSCfhOZSiGSTOFbAMwgHZAAA) center / cover; pointer-events: none; }
-@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAAAwBQCdASoSABgAPrVUo00nJKMiKAgA4BaJYwCdINoJ/gIG9D4dY+n4++p28LcYgUg4eAD++GgonhPa0A/sH99LAPYxuxAl+EJnv9cGrDqnrNysqMWZs16Wjn1t/TouggOsV16ltb5hvTAQUfMGN8CdD/EGd5sTmfMCpfAnPXHasGr/DVaS2vjQpKaVlg72f8mGA5JgV8CjgAAA) center / cover; } }
+.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRuAAAABXRUJQVlA4INQAAACQBQCdASooABMAPrVQnkynJKKiKrgKAOAWiUAW2QQzljshpo5TaZB4nKn9M4FirH/q5m9cAAD++U8uOHH27qMhonmb6SAg+5w2ZYED5v/GGeGtb4+YfZUm8FFBO3GyldAIywz1O9WfatxlU0fUpcaaNzxeypTZ7oKKxgf815Ku33aHt6UdjpVzQEUjtrdqTOYmlz3Cu3QqLkWjfxPe/+jfvFgVZhmxIFuwctlO3ZncBJBzEPhvqM3f7dCivJ4accMhQf+u5jULWj/F5EZUApnHWrgAAA==) center / cover; pointer-events: none; }
+@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRqoAAABXRUJQVlA4IJ4AAAAwBQCdASoSABgAPrVUo00nJKMiKAgA4BaJZQCdINoJ/gHn8SWaX2T3NaufCaY4beHNAAD++Gk8Jo2HGTSutS7Ybqs2zYqtbnSdsMRVjWKK7649pOzVJMTUvS0c+tv6od0M83HCKNWM9lYcfUdGuAl9DqXEm6pWvpBsodWMzFCsvx3yd0rPWUyPh3hp04x7R5lkuKvRGaADxJBhoL2AAA==) center / cover; } }
 .ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
 .inside .still, .no3d .still { display: none; }
 html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }
@@ -580,7 +580,8 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 @keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 
 /* the hallway open on top of the room, or the other way round, so full screen is kept */
-.over { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; border: 0; background: #05070b; }
+.over { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; border: 0; background: #05070b; transition: opacity .45s linear; }
+.over.gone { opacity: 0; pointer-events: none; }
 .over.waiting { opacity: 0; pointer-events: none; z-index: -1; }
 
 /* ---------- phones held upright: buttons on the empty floor, clear of the clock and screens ---------- */

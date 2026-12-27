@@ -1,6 +1,7 @@
 // Singapore's harbour at night, drawn in a shader: the city, the towers with the deck across them, port
 // cranes and a loaded container ship. Seen from the hallway's windows and from the quay above the well.
 // Define FOOT, how low the buildings reach, set `px` to the size of a pixel in degrees, then call shore(p, haze, colour).
+// Define ALIVE as the time in seconds to have the ship sail, the cranes work and the windows change.
 export const SHORE = `      float px;                                   // one pixel, in degrees
       float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -13,7 +14,11 @@ export const SHORE = `      float px;                                   // one p
         float n = floor(p.x / wide), x = fract(p.x / wide) * wide, k = hash(n + seed);
         float body = box(vec2(x, p.y), vec2(wide * 0.04 * k, FOOT), vec2(wide * (0.86 + 0.14 * hash(n + seed + 7.0)), low + (high - low) * k * k));
         vec2 room = vec2(x, p.y) / vec2(0.12, 0.16), f = fract(room) - 0.5;
-        float lit = step(0.8, hash2(floor(room) + n * 17.0 + seed)) * smoothstep(0.42, 0.2, max(abs(f.x), abs(f.y)));
+        float who = hash2(floor(room) + n * 17.0 + seed);
+        #ifdef ALIVE
+        who += 0.07 * step(0.2, sin(ALIVE * (0.10 + 0.25 * fract(who * 71.0)) + who * 900.0));      // now and then somebody turns a light on or off
+        #endif
+        float lit = step(0.8, who) * smoothstep(0.42, 0.2, max(abs(f.x), abs(f.y)));
         return vec2(body, body * lit * step(0.1, p.y));
       }
       vec2 crane(vec2 p) {                        // a ship-to-shore crane, boom over the water
@@ -33,9 +38,22 @@ export const SHORE = `      float px;                                   // one p
         c = mix(c, haze * 0.42, t); c += warm * 0.7 * w; c += warm * 0.35 * line(q, vec2(-0.6, 2.95), vec2(2.9, 2.98), 0.02);
         vec2 near = row(p + 31.0, 1.5, 0.25, 1.25, 11.0); c = mix(c, haze * 0.34, near.x); c += warm * 0.5 * near.y;
         // the port
-        for (int i = 0; i < 3; i++) { vec2 k = crane((p - vec2(5.0 + float(i) * 3.3, 0.0)) * 1.05); c = mix(c, haze * 0.16, k.x); c += vec3(0.75, 0.09, 0.05) * k.y; }
+        for (int i = 0; i < 3; i++) {
+          vec2 at = (p - vec2(5.0 + float(i) * 3.3, 0.0)) * 1.05, k = crane(at);
+          #ifdef ALIVE
+          // the trolley runs out along the boom, and a container goes down and up under it
+          float w = float(i) * 2.1, out_ = 0.95 + 1.05 * sin(ALIVE * 0.16 + w), low = 1.12 - 0.5 * sin(ALIVE * 0.27 + w * 1.7);
+          at.x -= out_; k.x = max(k.x, max(box(at, vec2(-0.1, 1.66), vec2(0.1, 1.76)), line(at, vec2(0.0, 1.7), vec2(0.0, low), 0.012)));
+          c = mix(c, mix(vec3(0.20, 0.07, 0.03), vec3(0.03, 0.10, 0.13), step(0.5, fract(w))), box(at, vec2(-0.26, low - 0.17), vec2(0.26, low)));
+          k.y *= 0.25 + 1.1 * smoothstep(0.2, 0.9, sin(ALIVE * 2.1 + w));
+          #endif
+          c = mix(c, haze * 0.16, k.x); c += vec3(0.75, 0.09, 0.05) * k.y;
+        }
         // a loaded container ship, going out
         q = p - vec2(-1.2, -0.42);
+        #ifdef ALIVE
+        q.x = mod(q.x - ALIVE * 0.085 + 17.0, 34.0) - 17.0;
+        #endif
         float hull = max(box(q, vec2(-2.3, 0.0), vec2(2.25, 0.42)), fill(max(abs(q.y - 0.24) - 0.2, max(q.x - 2.25 - q.y * 0.9, 2.0 - q.x))));
         vec2 b = vec2((q.x + 1.5) / 0.36, (q.y - 0.42) / 0.17), id = floor(b);
         float stack = step(0.0, b.x) * step(b.x, 9.0) * step(0.0, b.y) * step(b.y, 2.0 + floor(hash(id.x + 5.0) * 2.99));

@@ -19,7 +19,7 @@ import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js'
 import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
-import { ask, breathe, curtain, go, isCovered } from './turn.js';
+import { ask, breathe, curtain, go, isCovered, isInside } from './turn.js';
 import { makeGait } from './gait.js';
 
 const root = document.documentElement;
@@ -494,14 +494,16 @@ async function startHall() {
     gait.tilt(camera);
   }
 
-  let target = TH_START - 0.1 * k1, th = TH_START + 0.12 * k1;
+  const ARRIVE = 1.4;                        // metres from the door to where the visitor comes to rest
+  let arrive = null;                         // { pace, t }: walking in
+  let target = TH_START - 0.1 * k1, th = TH_START + ARRIVE / RC;
   let mode = 'walk', focused = -1, glide = null;
   let pose = walkPose(th);
   serve(th);
 
   function startGlide(to, dur = 950) { glide = { from: { ...pose }, to, t0: performance.now(), dur }; }
   function focus(i) {
-    focused = i; mode = 'focus';
+    focused = i; mode = 'focus'; arrive = null;
     startGlide(focusPose(stops[i]));
     ui();
   }
@@ -584,6 +586,7 @@ async function startHall() {
   }
 
   function leave() {
+    if (isInside) { go('index.html#fall-end'); return; }       // the room is waiting underneath
     hall.classList.add('leaving');
     setTimeout(() => go('index.html#fall-end', () => hall.classList.remove('leaving')), 600);
   }
@@ -659,7 +662,13 @@ async function startHall() {
         };
         if (t === 1) glide = null;
       } else if (mode === 'walk') {
-        th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
+        // the first steps carry on from the walk to the door and come to rest; then the feet follow the hand
+        if (arrive && target !== TH_START) arrive = null;
+        if (arrive && !reduce) {
+          arrive.t = Math.min(1, arrive.t + (dt * arrive.pace) / (2 * ARRIVE));
+          th = TH_START + (ARRIVE / RC) * (1 - arrive.t) ** 2;
+          if (arrive.t === 1) arrive = null;
+        } else th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
         pose = walkPose(th);
       }
       gait.step((pose.th - from) * pose.r, dt, { still: mode === 'focus' });    // steady in front of a picture
@@ -677,8 +686,25 @@ async function startHall() {
     requestAnimationFrame(frame);
   }
 
-  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(curtain).then(() => {
-    target = TH_START;
+  // The first picture sends everything to the graphics card. Built out of sight, that is done here,
+  // a piece at a time while the visitor is still walking to the door, so the first step inside is free.
+  async function firstPicture() {
+    if (!isInside) return;
+    const sheets = new Set();
+    scene.traverse((o) => [o.material].flat().forEach((m) => m && Object.values(m).forEach((v) => v?.isTexture && !v.isRenderTargetTexture && v.image && sheets.add(v))));
+    let since = performance.now();
+    for (const t of sheets) {
+      renderer.initTexture(t);
+      if (performance.now() - since > 6) { await breathe(); since = performance.now(); }
+    }
+    apply(pose);
+    await finish.firstPicture(breathe);
+    finish.render(performance.now()); finish.pause();
+    hall.classList.add('lit');
+  }
+  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(firstPicture).then(curtain).then((walk) => {
+    target = TH_START; arrive = { pace: walk?.pace || 1.2, t: 0 };
+    gait.follow(walk);
     requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); ask(); });
   });
 

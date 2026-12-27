@@ -17,6 +17,7 @@ function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } 
 
 // the other page, open on top of this one (see `go`), or `spare` while it loads out of sight
 let over = null, spare = null, back = null, home = '', title = '';
+let shownAt = 0;                 // when the other page began to fade in over this one
 let loaded = false, raise = null;          // the page out of sight is built; call `raise` to start it
 // (shown inside someone else's page, asking about the parent is refused with an error)
 const inside = (() => { try { return window !== parent && typeof parent.closeOver === 'function'; } catch { return false; } })();
@@ -104,8 +105,10 @@ const pageOf = (url) => url.pathname.split('/').pop() || 'index.html';
 const leaveNote = (key) => { try { sessionStorage.setItem(key, '1'); } catch { /* the ordinary way still works */ } };
 export const takeNote = (key) => { try { const was = !!sessionStorage.getItem(key); sessionStorage.removeItem(key); return was; } catch { return false; } };
 const byDoor = takeNote('door'), steps = history.length;
-/** Go to the other page. `onBack` puts this one right again if it was only covered. */
-export function go(href, onBack) {
+export const FADE = 450;          // milliseconds for one page to fade over the other
+/** Go to the other page. `onBack` puts this one right again if it was only covered.
+    `walk` hands over a walk in progress ({ pace, amp, phase }), so the feet do not stop between the pages. */
+export function go(href, onBack, walk) {
   const url = new URL(href, location.href);
   if (inside) { parent.closeOver(url.hash); return; }
   if (over) return;
@@ -120,9 +123,10 @@ export function go(href, onBack) {
   back = onBack;
   prepare(href);
   over = spare; spare = null;
+  shownAt = performance.now();
   over.classList.remove('waiting'); over.inert = false;
   if (loaded) over.contentWindow.focus(); else over.addEventListener('load', () => over?.contentWindow.focus());
-  raise?.(); raise = null;
+  raise?.(walk); raise = null;
   home = location.href; title = document.title; document.title = 'The art hallway | ' + title;
   history.pushState({ over: true }, '', url.pathname);        // so the browser's back button comes back here
 }
@@ -137,8 +141,10 @@ export function prepare(href) {
 }
 /** True once there is nothing left to wait for before calling `go`. */
 export const prepared = () => !spare || loaded;
+/** True when `go` can fade straight into the other page, with no dark in between. */
+export const seamless = () => !!spare && loaded;
 window.overLoaded = () => { loaded = true; return over ? null : new Promise((ok) => { raise = ok; }); };
-/** On the page out of sight: resolves when it is shown. Everywhere else, at once. */
+/** On the page out of sight: resolves when it is shown, with the walk to carry on. Everywhere else, at once. */
 export const curtain = () => (inside ? parent.overLoaded?.() : null);
 /** Lets the page underneath draw a frame, so building this one out of sight never holds it up. */
 export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, 12)) : null);
@@ -150,11 +156,14 @@ export async function fetchAhead(href, pictures = []) {
   page.querySelectorAll('link[rel="modulepreload"], link[rel="stylesheet"]').forEach((l) => get(l.getAttribute('href')));
   pictures.forEach((src) => get(src));
 }
-/** True while the other page covers this one: nothing here needs drawing. */
-export const isCovered = () => !!over;
+/** True while the other page covers this one completely: nothing here needs drawing. */
+export const isCovered = () => !!over && performance.now() - shownAt > FADE + 100;
+/** True on a page that is open on top of the other one. */
+export const isInside = inside;
 window.closeOver = (hash = '') => {
   if (!over) return;
-  over.remove(); over = null;
+  const old = over; over = null;                                // it fades away over the page below
+  old.inert = true; old.classList.add('gone'); setTimeout(() => old.remove(), FADE + 50);
   if (history.state?.over) history.replaceState(null, '', home);
   document.title = title; window.focus();
   back?.(); back = null;

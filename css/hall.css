@@ -7,6 +7,8 @@
 #hall-canvas.dragging { cursor: grabbing; }
 .hall .veil { background: #05070b; opacity: 1; transition: opacity 1s ease-out; }
 .hall.ready .veil { opacity: 0; }
+/* built out of sight: the whole page fades in, so there is no dark to lift */
+.hall.lit .veil { opacity: 0; transition: none; }
 .hall.leaving .veil { opacity: 1; transition-duration: .6s; }
 
 .hall-ui { position: absolute; inset: 0; pointer-events: none; }

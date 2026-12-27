@@ -20,8 +20,8 @@ const rad = Math.PI / 180;
 const MOON = new Vector3(-Math.sin(MOON_AZ * rad) * Math.cos(MOON_EL * rad), Math.sin(MOON_EL * rad), Math.cos(MOON_AZ * rad) * Math.cos(MOON_EL * rad));
 const v3 = (a) => `vec3(${[...a].map((n) => n.toFixed(4)).join(', ')})`;
 
-export function makeQuay({ y, hole, concrete, noise, small }) {
-  const group = new Group(), uTime = { value: 0 };
+export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
+  const group = new Group(), uTime = { value: from };
   group.position.y = y;
 
   // ---------- sky, city and sea ----------
@@ -32,6 +32,7 @@ export function makeQuay({ y, hole, concrete, noise, small }) {
     fragmentShader: `varying vec3 vW; uniform sampler2D uNoise; uniform float uTime;
 
       #define FOOT 0.0
+      #define ALIVE uTime
       ${SHORE}
       void main(){
         vec3 d = normalize(vW - cameraPosition);
@@ -50,21 +51,41 @@ export function makeQuay({ y, hole, concrete, noise, small }) {
         if (a.y > 0.0) {
           vec2 cell = a * 0.62, at = floor(cell); float k = hash2(at);
           vec2 star = fract(cell) - vec2(0.2 + 0.6 * hash2(at + 7.0), 0.2 + 0.6 * hash2(at + 19.0));
-          c += vec3(0.62, 0.72, 0.95) * step(0.74, k) * (0.12 + 0.88 * pow(max(k - 0.74, 0.0) / 0.26, 3.0)) * exp(-dot(star, star) / pow(max(0.034, one * 0.45), 2.0)) * smoothstep(4.0, 14.0, a.y) * smoothstep(0.16, 0.5, r);
-          float cloud = smoothstep(0.50, 0.76, texture2D(uNoise, a * vec2(0.0085, 0.034) + vec2(0.13 + uTime * 0.0004, 0.41)).r) * smoothstep(4.0, 11.0, a.y);
+          c += vec3(0.62, 0.72, 0.95) * step(0.74, k) * (0.12 + 0.88 * pow(max(k - 0.74, 0.0) / 0.26, 3.0)) * exp(-dot(star, star) / pow(max(0.034, one * 0.45), 2.0)) * smoothstep(4.0, 14.0, a.y) * smoothstep(0.16, 0.5, r)
+            * (0.72 + 0.28 * sin(uTime * (1.2 + 2.6 * hash2(at + 3.0)) + k * 90.0));
+          // an aeroplane on its way to Changi: a steady red light, and a white one that flashes
+          vec2 fly = a - vec2(mod(uTime * 1.15 + 74.0, 140.0) - 70.0, 0.0); fly.y -= 14.6 - 0.030 * (a.x + 70.0);
+          float blip = max(one * 0.8, 0.045), beat = fract(uTime * 0.8);
+          c += vec3(0.8, 0.12, 0.08) * exp(-dot(fly, fly) / (blip * blip)) + vec3(1.0) * exp(-dot(fly - vec2(0.16, 0.0), fly - vec2(0.16, 0.0)) / (blip * blip)) * smoothstep(0.12, 0.0, abs(beat - 0.12));
+          float cloud = smoothstep(0.50, 0.76, texture2D(uNoise, a * vec2(0.0085, 0.034) + vec2(0.13 + uTime * 0.0013, 0.41)).r) * smoothstep(4.0, 11.0, a.y);
           c += vec3(0.40, 0.56, 0.92) * (0.20 * exp(-r * r * 16.0) + 0.075 * exp(-r * 2.0));
           float face = 0.80 - 0.24 * smoothstep(0.45, 0.7, texture2D(uNoise, m * 2.3 + 0.37).r), e = one * 0.07;
           c = mix(c, vec3(0.90, 0.94, 1.0) * face, 1.0 - smoothstep(0.105 - e, 0.105 + e, r));
           c = mix(c, vec3(0.05, 0.078, 0.17) + vec3(0.20, 0.27, 0.42) * exp(-r * 4.5), cloud * 0.6);
         } else {
           // the sea: ripples that close up towards the horizon, the moon's road, the lights of the shore drawn out
-          float deep = -a.y, z = 1.0 / (deep + 0.35), t = uTime * 0.012;
+          float deep = -a.y, z = 1.0 / (deep + 0.35), t = uTime * 0.03;
           float ripple = texture2D(uNoise, vec2(a.x * 0.010 * (1.0 + z) + t * 0.4, z * 2.6 + t)).r * 0.45 + texture2D(uNoise, vec2(a.x * 0.026 - t * 0.6, z * 9.0 + deep * 0.16 - t)).r * 0.55;
           c = mix(haze * 0.72, vec3(0.012, 0.024, 0.075), smoothstep(0.0, 22.0, deep)) * (0.72 + 0.56 * ripple);
           float road = (a.x - ${MOON_AZ.toFixed(1)}) / (1.1 + deep * 0.34); road = exp(-road * road);
           c += vec3(0.42, 0.55, 0.80) * road * smoothstep(0.45, 0.62, ripple) * 0.75 * exp(-deep * 0.05);
           float lane = hash(floor(p.x / 0.6) + 2.0), across = (fract(p.x / 0.6) - 0.5) * 5.0;
           c += vec3(0.50, 0.31, 0.13) * step(0.5, lane) * exp(-across * across) * exp(-deep * 0.42) * smoothstep(0.40, 0.6, ripple) * 0.75;
+        }
+        if (a.y < 0.0) {
+          // a small boat crosses nearer by, and a buoy blinks; both rock on the swell
+          vec2 b = a - vec2(34.0 - mod(uTime * 0.62 + 20.0, 80.0), -2.55 + 0.035 * sin(uTime * 1.1));
+          b.y -= b.x * 0.03 * sin(uTime * 0.9);
+          float one2 = px; px = one;
+          float hull = max(fill(max(abs(b.y - 0.13) - 0.13, abs(b.x) - 0.85 - b.y * 0.5)), max(box(b, vec2(-0.1, 0.2), vec2(0.55, 0.52)), line(b, vec2(0.2, 0.5), vec2(0.2, 0.95), 0.018)));
+          c += vec3(0.95, 0.52, 0.2) * 0.5 * exp(-b.x * b.x * 9.0) * smoothstep(0.02, -0.05, b.y) * exp(min(b.y, 0.0) * 1.5) * (0.35 + 0.65 * smoothstep(-0.3, 0.6, sin(b.y * 26.0 + uTime * 2.4 + sin(b.x * 9.0))));
+          c = mix(c, vec3(0.008, 0.012, 0.028), hull);
+          c += vec3(1.0, 0.62, 0.28) * (box(b, vec2(0.0, 0.31), vec2(0.4, 0.43)) * 0.8 + lamp(b, vec2(0.2, 0.98), 0.07));
+          vec2 u = a - vec2(1.5, -3.5 + 0.05 * sin(uTime * 1.3 + 1.0));
+          float on = smoothstep(0.55, 0.95, sin(uTime * 1.9));
+          c = mix(c, vec3(0.010, 0.012, 0.024), max(fill(max(abs(u.y - 0.12) - 0.12, abs(u.x) - 0.2 + u.y * 0.35)), line(u, vec2(0.0, 0.2), vec2(0.0, 0.5), 0.03)));
+          c += vec3(1.0, 0.13, 0.07) * on * (lamp(u, vec2(0.0, 0.56), 0.08) + 0.13 * lamp(u, vec2(0.0, 0.56), 0.55) + 0.4 * exp(-u.x * u.x * 60.0) * smoothstep(0.0, -0.1, u.y) * exp(min(u.y, 0.0) * 2.0) * smoothstep(-0.2, 0.7, sin(u.y * 24.0 + uTime * 2.2)));
+          px = one2;
         }
         c = mix(c, haze * 0.12, box(p, vec2(-99.0, 0.0), vec2(99.0, 0.09)));      // the far quays
         if (p.y > -1.2 && p.y < 4.2) shore(p, haze, c);
@@ -77,9 +98,9 @@ export function makeQuay({ y, hole, concrete, noise, small }) {
   const flat = new Shape(); flat.moveTo(-30, -20); flat.lineTo(30, -20); flat.lineTo(30, EDGE); flat.lineTo(-30, EDGE); flat.closePath();
   const mouth = new Path(); mouth.absarc(0, 0, hole, 0, Math.PI * 2, true); flat.holes.push(mouth);
   const ground = new Mesh(new ShapeGeometry(flat, 96), new ShaderMaterial({
-    side: 2, uniforms: { uMap: { value: concrete.map }, uSurf: { value: concrete.surf }, uNoise: { value: noise } },
+    side: 2, uniforms: { uMap: { value: concrete.map }, uSurf: { value: concrete.surf }, uNoise: { value: noise }, uTime },
     vertexShader: 'varying vec3 vW; varying vec2 vP; void main(){ vP = position.xy; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-    fragmentShader: `varying vec3 vW; varying vec2 vP; uniform sampler2D uMap, uSurf, uNoise;
+    fragmentShader: `varying vec3 vW; varying vec2 vP; uniform sampler2D uMap, uSurf, uNoise; uniform float uTime;
       void main(){
         vec3 eye = normalize(vW - cameraPosition), P = vec3(vP.x, 0.0, vP.y);
         float r = length(vP);
@@ -95,6 +116,7 @@ export function makeQuay({ y, hole, concrete, noise, small }) {
         stone = mix(stone, vec3(0.62, 0.36, 0.07), line * wear * 0.85);
         stone *= mix(1.0, 0.55, damp);
         vec2 tilt = (texture2D(uNoise, vP * 1.7).rg - 0.5) * mix(0.16, 0.012, pool);
+        tilt += (texture2D(uNoise, vP * 0.8 + vec2(uTime * 0.021, -uTime * 0.016)).rg - 0.5) * 0.022 * pool;      // a breath of wind on the puddles
         vec3 up = normalize(vec3(tilt.x, 1.0, tilt.y)), rr = reflect(eye, up);
         float gloss = mix(14.0, 420.0, pool), shine = mix(0.10 + 0.25 * damp, 1.0, pool);
         float fres = 0.03 + 0.97 * pow(clamp(1.0 + dot(eye, up), 0.0, 1.0), 5.0);
@@ -203,14 +225,23 @@ export function makeQuay({ y, hole, concrete, noise, small }) {
   const coat = new MeshBasicMaterial({ transparent: true, alphaTest: 0.4, map: new Texture(), color: new Color(0.34, 0.33, 0.4), fog: false });
   const cat = new Mesh(new PlaneGeometry(1, 1), coat);
   cat.visible = false;
+  let sits = null, ear = null, tall = 1;
   function catComes() {
-    new TextureLoader().load('img/keep/cat.webp', (t) => {
-      t.colorSpace = SRGBColorSpace; coat.map = t;
-      const h = 0.62; cat.scale.set((h * t.image.width) / t.image.height, h, 1);
+    const get = (name, then) => new TextureLoader().load(`img/keep/${name}.webp`, (t) => { t.colorSpace = SRGBColorSpace; then(t); });
+    get('cat-ear', (t) => { ear = t; });
+    get('cat', (t) => {
+      sits = coat.map = t;
+      const h = 0.62; tall = h; cat.scale.set((h * t.image.width) / t.image.height, h, 1);
       cat.position.set(POSTS[1], 0.55 + h / 2, EDGE - 1.27); cat.rotation.y = Math.PI; cat.visible = true;
     });
   }
   group.add(cat);
 
-  return { group, catComes, step(t) { uTime.value = t; } };
+  return { group, catComes, step(dt) {
+    const t = uTime.value += dt;
+    if (!sits) return;
+    // she breathes, and flicks an ear, as she does on the shelf
+    cat.scale.y = tall * (1 + 0.012 * Math.sin(t * 1.4)); cat.position.y = 0.55 + cat.scale.y / 2;
+    const m = t % 8.7; coat.map = ear && ((m > 6 && m < 6.18) || (m > 6.4 && m < 6.6)) ? ear : sits;
+  } };
 }
