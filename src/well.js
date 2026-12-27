@@ -777,7 +777,7 @@ function startWell() {
     const x = m ? MathUtils.clamp(m.userData.slot.x, -0.5, 0.5) : 0, y = m ? m.userData.slot.y : 1.25;
     const pos = shelf.localToWorld(new Vector3(x * 0.8, 0, 1.75)).setY(LAND_Y - 0.12), at = shelf.localToWorld(new Vector3(x, y, 0));
     const quat = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(pos, at, new Vector3(0, 1, 0)));
-    const dur = walk({ pos, dir: at.sub(pos).normalize() }, PACE, { then, shelf: true });
+    const dur = walk({ pos, dir: at.clone().sub(pos).normalize() }, PACE, { then, shelf: true, look: at });
     pill.classList.remove('on'); hover = null; canvas.style.cursor = '';
     setTimeout(readyLibrary, 0);
     return { pos, quat, dur };
@@ -1064,15 +1064,16 @@ function startWell() {
   const LONGEST = 5500, CALM = 1.7;        // milliseconds for the longest walk; steps a second
   // A walk across the room: { from, to, k, dur, until, then }. If `until` says that what waits at the
   // end is not ready, the last steps slow down. A walk `through` a door keeps its pace to the end and
-  // looks straight ahead, at `to.dir`, as it comes to it. The view stays at the end until something else is set.
+  // looks straight ahead, at `to.dir`, as it comes to it. With `look`, the eyes turn to that spot at the
+  // start and stay on it all the way. The view stays at the end until something else is set.
   let override = null, near = 0;           // near: how far the visitor has come up to the shelf
   const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
-  function walk(to, pace, { then, until, shelf, through } = {}) {
+  function walk(to, pace, { then, until, shelf, through, look } = {}) {
     const from = here(), far = from.pos.distanceTo(to.pos), rests = 1 - START * (through ? 0.5 : 1);
     const dur = MathUtils.clamp((far / pace / rests) * 1000, 1200, LONGEST);
     // a longer way takes longer steps, not quicker ones
     const stride = Math.max(0.75, far / (dur / 1000) / rests / CALM);
-    override = { from, to, k: 0, dur, stride, then, until, shelf, through, pace: 1, speed: far / (dur / 1000) / rests };
+    override = { from, to, k: 0, dur, stride, then, until, shelf, through, look, pace: 1, speed: far / (dur / 1000) / rests };
     return dur;
   }
   // how far along the way at time k: sets off, keeps one even pace, comes to a stop
@@ -1082,6 +1083,7 @@ function startWell() {
     return k < START ? (k * k) / (2 * START * (1 - START)) : (k - START / 2) / (1 - START);
   }
   const onward = (k) => (k < START ? (k * k) / (2 * START) : k - START / 2) / (1 - START / 2);      // the same, without the stop
+  const gaze = new Vector3();
   function stepWalk(ms) {
     const o = override, way = o.through ? onward : stroll, before = way(o.k);
     if (o.k < 1) {
@@ -1094,6 +1096,7 @@ function startWell() {
     cur.pos.lerpVectors(o.from.pos, o.to.pos, e);
     gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { stride: o.stride, most: o.through ? 1 : Math.min(1, (1 - o.k) * 5) });
     if (o.through) cur.dir.lerpVectors(o.from.dir, o.through, MathUtils.smootherstep(o.k, 0, 0.45)).lerp(o.to.dir, MathUtils.smootherstep(o.k, 0.4, 0.95)).normalize();
+    else if (o.look) cur.dir.lerpVectors(o.from.dir, gaze.subVectors(o.look, cur.pos).normalize(), MathUtils.smootherstep(o.k, 0, 0.36)).normalize();
     else cur.dir.lerpVectors(o.from.dir, o.to.dir, MathUtils.smootherstep(o.k, 0, 0.6)).normalize();
     cur.roll = 0;
     if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
