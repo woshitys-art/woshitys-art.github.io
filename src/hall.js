@@ -401,7 +401,7 @@ async function startHall() {
     const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
     cat = makeCat({ pose: 'sitting', tail: 'sill', light: 'moon' });
     cat.group.position.set(CAT.x, CAT.y, CAT.z); cat.group.rotation.y = Math.PI / 2 - 0.12; cat.group.scale.setScalar(CAT.scale);
-    sill.add(cat.group);
+    sill.add(cat.group); moon.cast(cat.mix);
     const box = new Mesh(new BoxGeometry(0.42, 0.56, 0.3)); box.visible = false; box.userData.pet = true;
     box.position.set(CAT.x, CAT.y + 0.27, CAT.z); sill.add(box); toys.push(box);
   }
@@ -743,11 +743,12 @@ async function startHall() {
   loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return inTurn; }).then(shaders));
 
   // what moves by itself. `lag`: how long the hall stood still between its pictures in the doorway and now
-  let lag = 0;
+  let lag = 0, due = 0;       // due: lamps that have yet to draw the cat's new shadow, one to a picture
   function alive(now) {
     now -= lag;
     dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
-    if (!reduce) { cat?.step(now); plant?.step(now); }
+    if (!reduce) { if (cat?.step(now)) due = lamps.length; plant?.step(now); }
+    if (due) lamps[--due].sp.shadow.needsUpdate = true;
   }
 
   // Seen from the room of screens, through its door. The two doors are one and the same place, so what

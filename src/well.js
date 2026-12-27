@@ -761,7 +761,7 @@ function startWell() {
   function stepLife(now) {
     const k = (now - spun) / 4200;
     if (k < 1.1) { globe.ball.rotation.y = globeHome + (reduce ? 0 : Math.PI * 6 * (1 - Math.pow(1 - Math.min(1, k), 3))); }
-    if (!reduce) { cat.step(now); palm.step(now); }
+    if (!reduce) { if (cat.step(now)) shelfSpot.shadow.needsUpdate = true; palm.step(now); }       // she lies differently now
   }
 
   let bookFly = null;

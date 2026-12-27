@@ -3,7 +3,7 @@
 // whether it can see the moon through a pane, and the paintings are never touched.
 import {
   BoxGeometry, BufferGeometry, Color, DstAlphaFactor, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, MathUtils, Mesh,
-  MeshStandardMaterial, Object3D, Path, PlaneGeometry, ShaderMaterial, Shape, Vector3,
+  MeshStandardMaterial, Object3D, Path, PlaneGeometry, ShaderMaterial, Shape, Vector3, Vector4,
 } from 'three';
 import { SHORE } from './harbour.js';
 import { behind } from './lean.js';
@@ -68,21 +68,27 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
   }
 
   // ---------- moonlight on the floor ----------
-  const uMoon = { value: 1 };
+  const uMoon = { value: 1 }, uCat = { value: new Vector4(1, 0, 0, 0) };
   function lightFloor(sh) {
-    sh.uniforms.uMoon = uMoon;
+    sh.uniforms.uMoon = uMoon; sh.uniforms.uCat = uCat;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uMoon;${SHAPE}
+        uniform float uMoon; uniform vec4 uCat;${SHAPE}
         vec3 moonDir;
         float limb(vec2 p, vec2 a, vec2 b, float r) { p -= a; b -= a; return length(p - b * clamp(dot(p, b) / dot(b, b), 0.0, 1.0)) - r; }
-        // the outline of the sitting cat, seen from the side
+        // her outline seen from the side: sitting, a loaf, curled up, stretching, and on the way between two of them
         float catShape(vec2 p) {
           float d = limb(p, vec2(-0.055, 0.09), vec2(-0.03, 0.12), 0.105);
           d = min(d, limb(p, vec2(-0.02, 0.15), vec2(0.025, 0.29), 0.062));
           d = min(d, limb(p, vec2(0.075, 0.0), vec2(0.045, 0.2), 0.026));
           d = min(d, limb(p, vec2(0.04, 0.362), vec2(0.068, 0.35), 0.05));
-          return min(d, limb(p, vec2(0.035, 0.39), vec2(0.022, 0.436), 0.011));
+          d = min(d, limb(p, vec2(0.035, 0.39), vec2(0.022, 0.436), 0.011));
+          if (uCat.x > 0.999) return d;
+          float loaf = min(limb(p, vec2(-0.1, 0.08), vec2(0.045, 0.085), 0.077), min(limb(p, vec2(0.085, 0.2), vec2(0.11, 0.195), 0.047), limb(p, vec2(0.085, 0.235), vec2(0.076, 0.275), 0.011)));
+          float curl = min(limb(p, vec2(-0.1, 0.055), vec2(0.1, 0.055), 0.07), limb(p, vec2(0.05, 0.11), vec2(0.046, 0.14), 0.01));
+          float reach = min(limb(p, vec2(-0.11, 0.175), vec2(0.07, 0.085), 0.054), min(limb(p, vec2(0.14, 0.155), vec2(0.155, 0.15), 0.047), limb(p, vec2(0.135, 0.19), vec2(0.125, 0.23), 0.011)));
+          reach = min(reach, min(limb(p, vec2(-0.11, 0.14), vec2(-0.12, 0.0), 0.022), limb(p, vec2(-0.17, 0.2), vec2(-0.38, 0.35), 0.013)));
+          return dot(uCat, vec4(d, loaf, curl, reach));
         }
         // how much moon reaches this point of the floor: 1 inside a pane, 0 in the shadow of a bar
         float moonPool(vec3 p) {
@@ -285,5 +291,5 @@ ${SHORE}      void main(){
       g.fillStyle = l; g.fillRect(x - w, Y(SPRING + GLASS * 0.7), w * 2, Y(GLASS_SILL) - Y(SPRING + GLASS * 0.7));
     });
   }
-  return { cutWall, lightFloor, serve, paint, motes: beams };
+  return { cutWall, lightFloor, serve, paint, motes: beams, cast(mix) { uCat.value = mix; } };       // her shadow keeps up with her `mix` of poses
 }
