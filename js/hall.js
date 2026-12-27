@@ -4725,14 +4725,87 @@ varying vec3 vWall;${h}`).replace("#include <clipping_planes_fragment>",`#includ
         #include <opaque_fragment>`)}let _=(I,U,z,H)=>{let k=new Qi(U,z,I),Y=new Wt;return H.forEach((V,J)=>{Y.position.set(Math.cos(V)*t,0,Math.sin(V)*t),Y.lookAt(0,0,0),Y.updateMatrix(),k.setMatrixAt(J,Y.matrix)}),i.add(k),k},m=(I,U,z=40)=>[[-I,U],...Array.from({length:z+1},(H,k)=>{let Y=Math.PI-k/z*Math.PI;return[Math.cos(Y)*I,on+Math.sin(Y)*I]}),[I,U]],g=(I,U,z)=>{let H=new I;return m(U,z).forEach(([k,Y],V)=>V?H.lineTo(k,Y):H.moveTo(k,Y)),H.closePath(),H},M=(I,U,z,H,k,Y)=>{let V=g(bi,I,U);return V.holes.push(g(es,z,H)),new Ni(V,{depth:k,bevelEnabled:!1}).translate(0,0,Y)},A=new pt;{let I=m(cr,ds),U=m(rn+.02,$n-.02),z=[],H=[],k=I.length;for(let Y=0;Y<k;Y++){let V=(Y+1)%k,J=Y===k-1?.88:Y/(k-1)*.86,ce=Y===k-1?1:(Y+1)/(k-1)*.86;z.push(...I[Y],.004,...I[V],.004,...U[V],-li,...I[Y],.004,...U[V],-li,...U[Y],-li),H.push(J,0,ce,0,ce,1,J,0,ce,1,J,1)}A.setAttribute("position",new ze(z,3)),A.setAttribute("uv",new ze(H,2)),A.computeVertexNormals()}r.emissive.set(Pu),r.emissiveIntensity=.24,r.emissiveMap=Qt(64,64,(I,U,z)=>{let H=I.createLinearGradient(0,0,U,0);[[0,.3],[.05,.22],[.45,.12],[.8,.6],[.86,.75],[.88,1],[1,1]].forEach(([Y,V])=>H.addColorStop(Y,`rgb(${V*255},${V*255},${V*255})`)),I.fillStyle=H,I.fillRect(0,0,U,z);let k=I.createLinearGradient(0,0,0,z);k.addColorStop(0,"rgba(0,0,0,0)"),k.addColorStop(1,"rgba(0,0,0,.82)"),I.fillStyle=k,I.fillRect(0,0,U,z)}),_(c.length,A,r,c),_(c.length,ar([M(cr+.05,ds-.05,cr,ds,.034,0),new Mt(2*cr+.18,.04,.1).toNonIndexed().translate(0,ds-.045,.04)]),o,c);let S=new et({color:4208170,roughness:.62,metalness:.75}),T=(I,U,z,H)=>new Mt(I,U,.045).toNonIndexed().translate(z,H,-li+.02);_(c.length,ar([M(rn+.03,$n-.03,rn-.012,$n+.012,.06,-li-.01),T(hs*2,on+rn-$n,0,(on+rn+$n)/2),...af.map(I=>T(rn*2,hs*2,0,I)),...[-1,1].map(I=>T(hs*2,on-$n,I*ki,(on+$n)/2)),M(ki+hs,on,ki-hs,on+.001,.045,-li-.0025),...[-1,1].map(I=>new Mt(hs*2,rn-ki,.045).toNonIndexed().translate(0,(rn+ki)/2,0).rotateZ(-I*Math.PI/4).translate(0,on,-li+.02))]),S,c);let w=new Et({vertexShader:`varying vec3 vP, vEye;
       void main(){ vP = position; vEye = (inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.0)).xyz;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,fragmentShader:`varying vec3 vP, vEye; uniform sampler2D uNoise;
+      float px;                                   // one pixel, in degrees
+      float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float fill(float d) { return 1.0 - smoothstep(-px * 0.6, px * 0.6, d); }
+      float box(vec2 p, vec2 a, vec2 b) { vec2 q = max(a - p, p - b); return fill(max(q.x, q.y)); }
+      float line(vec2 p, vec2 a, vec2 b, float w) { p -= a; b -= a; return fill(length(p - b * clamp(dot(p, b) / dot(b, b), 0.0, 1.0)) - w); }
+      float lamp(vec2 p, vec2 at, float r) { float d = length(p - at) / max(r, px * 0.7); return exp(-d * d * 1.6); }
+      // a row of buildings: how much of it covers this point, and its lit rooms
+      vec2 row(vec2 p, float wide, float low, float high, float seed) {
+        float n = floor(p.x / wide), x = fract(p.x / wide) * wide, k = hash(n + seed);
+        float body = box(vec2(x, p.y), vec2(wide * 0.04 * k, -1.0), vec2(wide * (0.86 + 0.14 * hash(n + seed + 7.0)), low + (high - low) * k * k));
+        vec2 room = vec2(x, p.y) / vec2(0.12, 0.16), f = fract(room) - 0.5;
+        float lit = step(0.8, hash2(floor(room) + n * 17.0 + seed)) * smoothstep(0.42, 0.2, max(abs(f.x), abs(f.y)));
+        return vec2(body, body * lit * step(0.1, p.y));
+      }
+      vec2 crane(vec2 p) {                        // a ship-to-shore crane, boom over the water
+        float m = max(max(line(p, vec2(-0.45, 0.0), vec2(-0.32, 2.5), 0.05), line(p, vec2(0.45, 0.0), vec2(0.32, 2.5), 0.05)), line(p, vec2(-0.42, 0.95), vec2(0.42, 0.95), 0.04));
+        m = max(m, max(line(p, vec2(-1.0, 1.75), vec2(2.3, 1.75), 0.055), line(p, vec2(0.0, 2.95), vec2(2.1, 1.8), 0.02)));
+        m = max(m, max(line(p, vec2(-0.32, 2.4), vec2(0.0, 2.95), 0.04), max(line(p, vec2(0.32, 2.4), vec2(0.0, 2.95), 0.04), line(p, vec2(0.0, 2.95), vec2(-0.95, 1.8), 0.02))));
+        return vec2(max(m, box(p, vec2(-0.9, 1.6), vec2(-0.5, 1.95))), lamp(p, vec2(0.0, 3.02), 0.07));
+      }
+      // the far shore. p is in degrees, x along the horizon and y above it
+      void shore(vec2 p, vec3 haze, inout vec3 c) {
+        vec3 warm = vec3(0.62, 0.40, 0.17);
+        vec2 far = row(p, 0.95, 0.5, 2.7, 3.0); c = mix(c, haze * 0.62, far.x); c += warm * 0.55 * far.y;
+        // the three towers with the long deck across them
+        vec2 q = p - vec2(-9.0, 0.0); float t = 0.0, w = 0.0;
+        for (int i = 0; i < 3; i++) { vec2 r = q - vec2(float(i) * 1.15, 0.0); r.x += r.y * 0.05; float b = box(r, vec2(-0.32, 0.0), vec2(0.32, 2.9)); t = max(t, b); vec2 k = r / vec2(0.09, 0.125), f = fract(k) - 0.5; w = max(w, b * step(0.5, hash2(floor(k))) * (0.35 + 0.65 * hash2(floor(k) + 9.0)) * smoothstep(0.5, 0.22, max(abs(f.x), abs(f.y))) * step(0.12, r.y)); }
+        t = max(t, line(q, vec2(-0.62, 3.03), vec2(3.0, 3.07), 0.1));
+        c = mix(c, haze * 0.42, t); c += warm * 0.7 * w; c += warm * 0.35 * line(q, vec2(-0.6, 2.95), vec2(2.9, 2.98), 0.02);
+        vec2 near = row(p + 31.0, 1.5, 0.25, 1.25, 11.0); c = mix(c, haze * 0.34, near.x); c += warm * 0.5 * near.y;
+        // the port
+        for (int i = 0; i < 3; i++) { vec2 k = crane((p - vec2(5.0 + float(i) * 3.3, 0.0)) * 1.05); c = mix(c, haze * 0.16, k.x); c += vec3(0.75, 0.09, 0.05) * k.y; }
+        // a loaded container ship, going out
+        q = p - vec2(-1.2, -0.42);
+        float hull = max(box(q, vec2(-2.3, 0.0), vec2(2.25, 0.42)), fill(max(abs(q.y - 0.24) - 0.2, max(q.x - 2.25 - q.y * 0.9, 2.0 - q.x))));
+        vec2 b = vec2((q.x + 1.5) / 0.36, (q.y - 0.42) / 0.17), id = floor(b);
+        float stack = step(0.0, b.x) * step(b.x, 9.0) * step(0.0, b.y) * step(b.y, 2.0 + floor(hash(id.x + 5.0) * 2.99));
+        float gap = smoothstep(0.03, 0.1, min(fract(b.x), 1.0 - fract(b.x))) * smoothstep(0.04, 0.16, fract(b.y));
+        float pick = hash2(id + 3.0);
+        vec3 paint = pick < 0.34 ? vec3(0.16, 0.05, 0.04) : pick < 0.67 ? vec3(0.03, 0.08, 0.15) : vec3(0.13, 0.10, 0.05);
+        float bridge = box(q, vec2(-2.15, 0.4), vec2(-1.65, 1.25));
+        c = mix(c, haze * 0.14, max(hull, bridge)); c = mix(c, (paint * 0.7 + haze * 0.1) * (0.4 + 0.6 * gap), stack);
+        c += warm * 0.9 * box(q, vec2(-2.05, 1.02), vec2(-1.75, 1.1)) + vec3(0.8, 0.75, 0.6) * (lamp(q, vec2(-1.9, 1.42), 0.06) + lamp(q, vec2(2.3, 0.72), 0.05));
+      }
       void main(){
         vec2 g = mix(vP.xy, vEye.xy, (vP.z + ${_t(li)}) / (vP.z - vEye.z));      // on the glass
         vec2 s = g + (vP.xy - g) * 0.12;
-        vec3 c = mix(vec3(0.024, 0.040, 0.135), vec3(0.010, 0.016, 0.075), smoothstep(1.2, 3.9, s.y));
-        float cloud = texture2D(uNoise, s * vec2(0.16, 0.34)).r;
-        c *= 0.7 + 0.6 * cloud;
-        float r = length(s - vec2(-0.3, 2.95));
-        c += vec3(0.40, 0.56, 0.92) * (0.5 * exp(-r * r * 5.5) + 0.085 * exp(-r * 1.6)) * (0.8 + 0.4 * cloud);
+        vec3 d = vP - vEye;
+        vec2 p = degrees(vec2(atan(d.x, -d.z), atan(d.y, length(d.xz))));
+        px = max(fwidth(p.y), 0.004);
+        p.x = mod(p.x + 14.0, 34.0) - 14.0;                    // the shore repeats beyond the view
+        vec2 m = s - vec2(0.235, 2.7);
+        // measured on the screen, so it is a round moon from every side
+        vec2 sx = dFdx(s), sy = dFdy(s); m = vec2(m.x * sy.y - m.y * sy.x, m.y * sx.x - m.x * sx.y) / (sx.x * sy.y - sx.y * sy.x) * length(sy);
+        float r = length(m);
+        // sky: clear and deep above, paler where it meets the sea
+        vec3 haze = vec3(0.036, 0.064, 0.165);
+        vec3 c = mix(haze, vec3(0.006, 0.011, 0.048), smoothstep(0.0, 24.0, p.y));
+        if (p.y > 0.0) {
+          vec2 cell = p * 1.15, at = floor(cell); float k = hash2(at);
+          vec2 star = fract(cell) - vec2(0.2 + 0.6 * hash2(at + 7.0), 0.2 + 0.6 * hash2(at + 19.0));
+          c += vec3(0.62, 0.72, 0.95) * step(0.74, k) * (0.12 + 0.88 * pow((k - 0.74) / 0.26, 3.0)) * exp(-dot(star, star) / pow(max(0.036, px * 0.75), 2.0)) * smoothstep(2.0, 9.0, p.y) * smoothstep(0.16, 0.5, r);
+          float cloud = smoothstep(0.52, 0.74, texture2D(uNoise, s * vec2(0.17, 0.62) + vec2(0.1, 0.0)).r) * smoothstep(3.0, 9.0, p.y);
+          c += vec3(0.40, 0.56, 0.92) * (0.20 * exp(-r * r * 16.0) + 0.075 * exp(-r * 2.0));
+          // the moon, with its darker seas
+          float face = 0.80 - 0.24 * smoothstep(0.45, 0.7, texture2D(uNoise, m * 2.3 + 0.37).r), edge = fwidth(r);
+          c = mix(c, vec3(0.90, 0.94, 1.0) * face, 1.0 - smoothstep(0.105 - edge, 0.105 + edge, r));
+          c = mix(c, vec3(0.05, 0.078, 0.17) + vec3(0.20, 0.27, 0.42) * exp(-r * 4.5), cloud * 0.55);
+        } else {
+          // the sea: ripples that close up towards the horizon, and the moon's road across them
+          float deep = -p.y, z = 1.0 / (deep + 0.35);
+          float ripple = texture2D(uNoise, vec2(p.x * 0.020 * (1.0 + z), z * 2.6)).r * 0.45 + texture2D(uNoise, vec2(p.x * 0.05, z * 9.0 + deep * 0.16)).r * 0.55;
+          c = mix(haze * 0.72, vec3(0.012, 0.024, 0.075), smoothstep(0.0, 22.0, deep)) * (0.72 + 0.56 * ripple);
+          float road = exp(-pow((s.x - 0.235) / (0.05 + deep * 0.012), 2.0));
+          c += vec3(0.42, 0.55, 0.80) * road * smoothstep(0.47, 0.62, ripple) * 0.6 * exp(-deep * 0.05);
+          // lights of the shore, drawn out on the water
+          float lane = hash(floor(p.x / 0.6) + 2.0);
+          c += vec3(0.50, 0.31, 0.13) * step(0.55, lane) * exp(-pow((fract(p.x / 0.6) - 0.5) * 5.0, 2.0)) * exp(-deep * 0.75) * smoothstep(0.42, 0.6, ripple) * 0.5;
+        }
+        if (p.y > -1.2 && p.y < 4.2) shore(p, haze, c);
         gl_FragColor = vec4(c, 1.0);
       }`,uniforms:{uNoise:{value:null}}}),x=nf(s?128:256);w.uniforms.uNoise.value=x,_(u,new Ot(8,5).translate(0,2.7,-1.05),w,c);let v=.055,P=Array.from({length:Math.min(2,u)},()=>{let I=Hl({noise:x,color:Pu,power:0,falloff:.7,mouth:1,soft:[.6,.5],haze:.18,streaks:.5,steps:s?4:6,radius:t,floorY:0,inner:n});I.material.blendSrc=qa;let U=Wl(I,s?24:52,a,.0052);return U.material.uniforms.uGain.value=0,i.add(I.mesh,U),{at:null,cone:I,motes:U}});function R({cone:I},U){let z=Math.cos(U),H=Math.sin(U),k=(ce,be,We)=>new L(z*(t-We)-H*ce,be,H*(t-We)+z*ce),Y=($n+on+rn)/2,V=(on+rn-$n)/2,J=3.7;I.set(k(0,Y,-.12),[[-1,1],[1,1],[1,-1],[-1,-1]].map(([ce,be])=>k(J*To+ce*rn*1.04,Y-J+be*V,-.12+J*lr)),1)}function N(I,U){let z=c.map(V=>({th:V,d:Math.abs(I-.25*U-V)})).sort((V,J)=>V.d-J.d),H=z.slice(0,P.length),k=z[P.length]?.d??1/0,Y=P.filter(V=>!H.some(J=>J.th===V.at));H.forEach(({th:V,d:J})=>{let ce=P.find(We=>We.at===V);ce||(ce=Y.pop(),ce.at=V,R(ce,V));let be=Rt.smoothstep(k-J,0,.12*U);ce.cone.uniforms.uPower.value=v*be,ce.motes.material.uniforms.uGain.value=.8*be})}function F(I,U,z,H){c.forEach(k=>{let Y=U(k),V=rn*H,J=I.createLinearGradient(0,z(on+rn),0,z($n));J.addColorStop(0,"#5f7fb8"),J.addColorStop(.35,"#7f9fd6"),J.addColorStop(1,"#25365f"),I.fillStyle=J,I.fillRect(Y-V,z(on+rn*.7),V*2,z($n)-z(on+rn*.7))})}return{cutWall:d,lightFloor:p,serve:N,paint:F,motes:P}}var Ao=new L;function Fn(i,e,t,n,s,r){let o=2*Math.PI*s/4,a=Math.max(r-2*s,0),l=Math.PI/4;Ao.copy(e),Ao[n]=0,Ao.normalize();let c=.5*o/(o+a),u=1-Ao.angleTo(i)/l;return Math.sign(Ao[t])===1?u*c:a/(o+a)+c+c*(1-u)}var ui=class i extends Mt{constructor(e=1,t=1,n=1,s=2,r=.1){let o=s*2+1;if(r=Math.min(e/2,t/2,n/2,r),super(1,1,1,o,o,o),this.type="RoundedBoxGeometry",this.parameters={width:e,height:t,depth:n,segments:s,radius:r},o===1)return;let a=this.toNonIndexed();this.index=null,this.attributes.position=a.attributes.position,this.attributes.normal=a.attributes.normal,this.attributes.uv=a.attributes.uv;let l=new L,c=new L,u=new L(e,t,n).divideScalar(2).subScalar(r),h=this.attributes.position.array,d=this.attributes.normal.array,f=this.attributes.uv.array,p=h.length/6,_=new L,m=.5/o;for(let g=0,M=0;g<h.length;g+=3,M+=2)switch(l.fromArray(h,g),c.copy(l),c.x-=Math.sign(c.x)*m,c.y-=Math.sign(c.y)*m,c.z-=Math.sign(c.z)*m,c.normalize(),h[g+0]=u.x*Math.sign(l.x)+c.x*r,h[g+1]=u.y*Math.sign(l.y)+c.y*r,h[g+2]=u.z*Math.sign(l.z)+c.z*r,d[g+0]=c.x,d[g+1]=c.y,d[g+2]=c.z,Math.floor(g/p)){case 0:_.set(1,0,0),f[M+0]=Fn(_,c,"z","y",r,n),f[M+1]=1-Fn(_,c,"y","z",r,t);break;case 1:_.set(-1,0,0),f[M+0]=1-Fn(_,c,"z","y",r,n),f[M+1]=1-Fn(_,c,"y","z",r,t);break;case 2:_.set(0,1,0),f[M+0]=1-Fn(_,c,"x","z",r,e),f[M+1]=Fn(_,c,"z","x",r,n);break;case 3:_.set(0,-1,0),f[M+0]=1-Fn(_,c,"x","z",r,e),f[M+1]=1-Fn(_,c,"z","x",r,n);break;case 4:_.set(0,0,1),f[M+0]=1-Fn(_,c,"x","y",r,e),f[M+1]=1-Fn(_,c,"y","x",r,t);break;case 5:_.set(0,0,-1),f[M+0]=Fn(_,c,"x","y",r,e),f[M+1]=1-Fn(_,c,"y","x",r,t);break}}static fromJSON(e){return new i(e.width,e.height,e.depth,e.segments,e.radius)}};var av={},Gi=(i,e)=>av[i]??=e(),lv={brass:()=>new et({color:11569736,roughness:.36,metalness:.92,bumpMap:Gi("steel",()=>Xl(256)).surf,bumpScale:.15}),darkBrass:()=>new et({color:5915942,roughness:.5,metalness:.85}),oak:()=>{let i=Gi("wood",()=>Iu(256));return new et({color:10849656,map:i.map,bumpMap:i.surf,bumpScale:1,roughnessMap:i.surf,roughness:1})},pine:()=>{let i=Gi("wood",()=>Iu(256));return new et({color:new Pe(15913636).multiplyScalar(2.4),map:i.map,bumpMap:i.surf,bumpScale:1.4,roughness:.85,emissive:1839626})},pineDark:()=>{let i=Bt("pine").clone();return i.color.multiplyScalar(.74),i.emissive.set(1182470),i},iron:()=>new et({color:2434858,roughness:.55,metalness:.7}),stone:()=>new et({color:1776932,roughness:.34,metalness:.15}),hide:()=>{let i=Gi("leather",()=>ql(256)).surf;return new et({color:5054742,bumpMap:i,bumpScale:.8,roughness:.52})}},Bt=i=>Gi(`m-${i}`,lv[i]);function dn(){let i=new Map;return{add:(n,s,r=0,o=0,a=0,l=0,c=0,u=0)=>{let h=s.index?s.toNonIndexed():s;for(let d of Object.keys(h.attributes))["position","normal","uv","color"].includes(d)||h.deleteAttribute(d);return l&&h.rotateX(l),c&&h.rotateY(c),u&&h.rotateZ(u),h.translate(r,o,a),i.has(n)||i.set(n,[]),i.get(n).push(h),h},done:()=>{let n=new qt;return i.forEach((s,r)=>{let o=new nt(ar(s),r);o.castShadow=o.receiveShadow=!0,n.add(o)}),n}}}var ur=(i,e,t=40,n=8)=>new jr(new Vs(i.map(s=>new L(...s))),t,e,n),cv=Gi("cats",()=>fetch("models/cats.bin").then(i=>{if(!i.ok)throw new Error("cats");return i.arrayBuffer()}).then(i=>{let e=new DataView(i),t=[],n=0;for(let s=0;s<4;s++){let r=e.getUint32(n,!0),o=e.getUint32(n+4,!0);n+=8;let a=new Int16Array(i,n,r*3);n+=r*6+(4-r*6%4)%4;let l=new Uint16Array(i,n,o);n+=o*2+(o%2?2:0);let c=new pt;c.setAttribute("position",new Yt(Float32Array.from(a,u=>u/5e4),3)),c.setAttribute("uv",new Yt(new Float32Array(r*2),2)),c.setIndex(new Yt(l,1)),c.computeVertexNormals(),t.push(c)}return{sitting:{skin:t[0],fur:t[2]},lying:{skin:t[1],fur:t[3]}}})),ff={sitting:{at:[0,.358,.043],yaw:0,pitch:0,roll:0},lying:{at:[-.15,.146,.062],yaw:-.12,pitch:.2,roll:.07}},uf={wrapped:[[.03,.03,-.13],[.09,.022,-.115],[.115,.018,-.03],[.095,.016,.055],[.045,.016,.098],[0,.02,.105]],hanging:[[.2,.075,-.012],[.262,.06,-.006],[.284,.034,.045],[.278,-.02,.095],[.272,-.11,.105],[.27,-.2,.105],[.262,-.27,.108],[.235,-.31,.112]],sill:[[0,.04,-.13],[-.03,.022,-.16],[-.1,.016,-.17],[-.19,.008,-.16],[-.222,-.03,-.155],[-.224,-.11,-.15],[-.222,-.2,-.145],[-.224,-.26,-.13],[-.226,-.285,-.1]]},uv={lamp:{sheenColor:16766115,sheen:.95,bloom:.09,roughness:.92,rim:16766115,rimGain:.1,rimEdge:2.6},moon:{sheenColor:12112127,sheen:.9,bloom:.22,roughness:.93,rim:12112127,rimGain:.1,rimEdge:3}},Lu=globalThis.matchMedia?.("(pointer: coarse)").matches?3:4,hv=()=>Gi("strands",()=>{let i=Qt(256,256,(e,t)=>{let n=xn(31);e.fillStyle="#6a6a6a",e.fillRect(0,0,t,t);for(let s=0;s<5200;s++){let r=n()*t,o=n()*t,a=10+n()*22,l=(n()-.5)*7,c=Math.round(255*n());e.strokeStyle=`rgba(${c},${c},${c},.75)`,e.lineWidth=.7+n()*1;for(let[u,h]of[[0,0],[t,0],[-t,0],[0,-t]])e.beginPath(),e.moveTo(r+u,o+h),e.quadraticCurveTo(r+u+l*.2,o+h+a/2,r+u+l,o+h+a),e.stroke()}},!1);return i.wrapS=i.wrapT=Pi,i.anisotropy=4,i}),dv=`
 attribute vec4 aLife;      // how much each point follows the head, an ear (sign: which), the ribs, the tail

@@ -658,9 +658,9 @@ function startWell() {
 
   // ---------- signs of life: the cat, and things brought back from the trips in the books ----------
   const toys = [];                // a hidden box round each thing that answers a click
-  const toy = (parent, size, at, label, act) => {
+  const toy = (parent, size, at, act) => {
     const m = new Mesh(new BoxGeometry(...size)); m.position.set(...at); m.visible = false;
-    m.userData.toy = { label, act }; parent.add(m); toys.push(m);
+    m.userData.toy = act; parent.add(m); toys.push(m);
   };
   const setDown = (o, x, z, turn, scale = 1, shade = 0, strength = 0.8) => {
     o.position.set(x, FLOOR, z); o.rotation.y = turn; o.scale.setScalar(scale); scene.add(o);
@@ -671,12 +671,12 @@ function startWell() {
   const cat = makeCat({ pose: 'lying', tail: 'hanging' });
   cat.group.position.set(0.4, SHH + 0.031, 0.075); cat.group.scale.setScalar(1.3);
   shelf.add(cat.group);
-  toy(shelf, [0.68, 0.32, 0.3], [0.4, SHH + 0.17, 0.08], 'Pet Bastet', () => cat.pet(performance.now()));
+  toy(shelf, [0.68, 0.32, 0.3], [0.4, SHH + 0.17, 0.08], () => cat.pet(performance.now()));
   const globe = makeGlobe(), globeHome = globe.ball.rotation.y;
   globe.group.position.set(-0.56, SHH + 0.03, 0.02); globe.group.rotation.y = 0.55; globe.group.scale.setScalar(1.1);
   shelf.add(globe.group);
   let spun = -1e9;
-  toy(shelf, [0.3, 0.4, 0.3], [-0.56, SHH + 0.23, 0.02], 'Spin the globe', () => { if (performance.now() - spun > 3000) spun = performance.now(); });
+  toy(shelf, [0.3, 0.4, 0.3], [-0.56, SHH + 0.23, 0.02], () => { if (performance.now() - spun > 3000) spun = performance.now(); });
   if (pile) { const ship = makeShip(); ship.position.set(pile.x, pile.y, 0.03); ship.rotation.y = 0.1; shelf.add(ship); }
   setDown(makeRug(1.15), 0.3, -0.45, 0);
   const crates = makeCrates(['Singapore', 'Da Nang']), hat = makeHat();
@@ -1198,10 +1198,9 @@ function startWell() {
     if (flying || override) return;
     hover = pick(e.clientX, e.clientY);
     canvas.style.cursor = hover ? (tapes.includes(hover) ? 'grab' : 'pointer') : '';
-    pill.classList.toggle('on', !!hover && e.pointerType === 'mouse');
+    pill.classList.toggle('on', !!hover && !hover.userData.toy && e.pointerType === 'mouse');
     pill.textContent = hover === doorway ? 'Enter the art hallway'
       : tapes.includes(hover) ? `Drag onto the projector: ${projects.find((p) => p.id === hover.userData.project).name}`
-      : hover?.userData.toy ? hover.userData.toy.label
       : hover?.userData.book ? `Open: ${books.find((b) => b.id === hover.userData.book).title}`
       : 'Open this slide';
     pill.style.left = e.clientX + 'px';
@@ -1238,7 +1237,7 @@ function startWell() {
     pill.classList.remove('on');
     if (hit === doorway) goThroughDoor();
     else if (tapes.includes(hit)) loadTape(hit);
-    else if (hit.userData.toy) hit.userData.toy.act();
+    else if (hit.userData.toy) hit.userData.toy();
     else if (hit.userData.book) pullBook(hit);
     else pullScreen(hit);
   });
