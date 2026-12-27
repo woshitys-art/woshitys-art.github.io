@@ -10,7 +10,7 @@ import {
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture,
+  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture, Box3,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -1006,11 +1006,12 @@ function startWell() {
 
   // the fall plays by itself once started: a click on the button, the scene, a key,
   // or the first scroll down at the top of the page
+  let roomReady = false, pace = 1;
   let intro = null;               // { t0 } while the fall plays
   const FALL_MS = 4600;
   function startFall() {
     if (intro || pTarget > 0) return;
-    intro = { t0: performance.now() };
+    intro = { p: 0, at: performance.now() };
     document.documentElement.classList.add('falling');
   }
   // on a phone the first tap also turns the screen sideways, and the fall waits for that
@@ -1043,7 +1044,13 @@ function startWell() {
         document.documentElement.classList.remove('falling');
       }
     }
-    if (intro) pTarget = Math.min(1, (performance.now() - intro.t0) / FALL_MS);
+    if (intro) {
+      // the fall eases off halfway if the room below is still being prepared
+      const now = performance.now(), dt = now - intro.at;
+      pace = roomReady ? Math.min(1, pace + dt / 500) : MathUtils.clamp((0.42 - intro.p) / 0.12, 0, 1);
+      intro.p += (dt / FALL_MS) * pace; intro.at = now;
+      pTarget = Math.min(1, intro.p);
+    }
   }
   document.querySelector('[data-start]')?.addEventListener('click', begin);
   canvas.addEventListener('click', () => { if (pTarget === 0) begin(); });
@@ -1442,8 +1449,22 @@ function startWell() {
   }
   // The cat is far below the opening view, so she may arrive after it.
   cat.group.visible = false;
-  loads.push(finish.compile());
-  const catIn = cat.ready.then(() => finish.compile()).then(() => { cat.group.visible = true; shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined(); }).catch(() => {});
+  // Preparing the light on everything takes a graphics card seconds the first time. The room at
+  // the bottom is lost in the dark from the top, so the opening goes first and the room follows.
+  const below = [], above = [], size = new Box3();
+  if (atTop) {
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (o.material) (size.setFromObject(o).max.y < FLOOR + 4.5 ? below : above).push([o, o.layers.mask]); });
+    below.forEach(([o]) => { o.layers.mask = 0; });
+  }
+  const opening = finish.compile(atTop ? above.map(([o]) => o) : null);
+  loads.push(opening);
+  const roomIn = !atTop ? opening : Promise.race([opening, new Promise((r) => setTimeout(r, 4000))]).then(() => finish.compile()).then(() => {
+    below.forEach(([o, mask]) => { o.layers.mask = mask; });
+    shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined();
+  });
+  roomIn.then(() => { roomReady = true; });
+  const catIn = Promise.all([cat.ready, roomIn]).then(() => finish.compile()).then(() => { cat.group.visible = true; shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined(); }).catch(() => {});
   if (!atTop) loads.push(catIn);
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     readScroll();

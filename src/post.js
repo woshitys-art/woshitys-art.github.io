@@ -114,11 +114,13 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     get level() { return level; },
     resize,
     start(w, h) { W = w; H = h; setLevel(level); },
-    // build every shader before the first frame, so nothing stalls on the way
-    compile() {
-      const flat = new PlaneGeometry(2, 2).deleteAttribute('normal'), build = (target, what) => { renderer.setRenderTarget(target); return renderer.compileAsync(what, camera).catch(() => {}); };
+    // build every shader before it is first drawn, so nothing stalls on the way; `only` names some
+    // of the room's meshes, for when not all of it is needed yet
+    compile(only) {
+      const flat = new PlaneGeometry(2, 2).deleteAttribute('normal'), build = (target, what) => { renderer.setRenderTarget(target); return renderer.compileAsync(what, camera, what === part ? scene : null).catch(() => {}); };
+      const part = only && { traverse: (f) => only.forEach(f), traverseVisible() {} };
       const sheets = (...list) => { const s = new Scene(); list.forEach((m) => s.add(new Mesh(flat, m))); return s; };
-      const all = [build(room, scene), build(bloom.renderTargetBright, sheets(bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial)), build(null, sheets(grade))];
+      const all = [build(room, part || scene), build(bloom.renderTargetBright, sheets(bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial)), build(null, sheets(grade))];
       renderer.setRenderTarget(null);
       return Promise.all(all);
     },
