@@ -1466,7 +1466,9 @@ function startWell() {
   roomIn.then(() => { roomReady = true; });
   const catIn = Promise.all([cat.ready, roomIn]).then(() => finish.compile()).then(() => { cat.group.visible = true; shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined(); }).catch(() => {});
   if (!atTop) loads.push(catIn);
-  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
+  // at the top a slow connection does not hold the view back: screens light up as slides arrive
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(600)) : wait(4000), wait(4000)]).then(() => {
     readScroll();
     requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); later.forEach((get) => get()); });
   });
