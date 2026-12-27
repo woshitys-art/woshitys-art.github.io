@@ -120,18 +120,3 @@ export function screenMat(map, color = 0xffffff, fog = true, patch = null) {
   m.customProgramCacheKey = () => (patch ? `screen-${patch.name}` : 'screen');
   return m;
 }
-
-// Phones and tablets with a 120 Hz screen draw every other frame, a steady 60 a second: the room
-// looks the same and the phone does half the work, so it runs cooler and its battery lasts longer.
-// Laptops and screens up to 90 Hz draw every frame, as before.
-export function makePacer() {
-  if (!matchMedia('(pointer: coarse)').matches) return () => true;
-  let prev = 0, gap = 16.7, odd = false;
-  return (now) => {
-    const d = now - prev; prev = now;
-    if (d > 0 && d < 50) gap += (d - gap) * 0.05;     // the screen's own rhythm, smoothed
-    if (gap >= 10) return true;
-    odd = !odd;
-    return odd;
-  };
-}

@@ -15,7 +15,7 @@ import {
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
-import { makeFinish, makePacer, screenMat } from './post.js';
+import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
 import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } from './props.js';
@@ -1312,9 +1312,7 @@ function startWell() {
   // ---------- loop ----------
   let last = performance.now(), beat = 0, covered = 0;
   const tmp = { pos: new Vector3(), dir: new Vector3(), roll: 0, fov: 55 };
-  const due = makePacer();
   function frame(now) {
-    if (!due(now)) { requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, (now - last) / 1000);
     const dtp = Math.min(0.25, (now - last) / 1000);   // the fall keeps time even on slow frames
     last = now;
