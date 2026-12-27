@@ -160,7 +160,8 @@ function field(label, obj, key, { area, hint, type = 'text', max, after } = {}) 
 // one of a few fixed answers; the first is what applies when nothing was chosen
 function choice(label, obj, key, options, hint) {
   const input = h('select', { on: { change: () => { if (input.value) obj[key] = input.value; else delete obj[key]; changed(); } } },
-    options.map(([value, text]) => h('option', { value, selected: (obj[key] || '') === value }, text)));
+    options.map(([value, text]) => h('option', { value }, text)));
+  input.value = obj[key] || '';
   return h('label', { class: 'ed-field' }, h('span', {}, label), input, hint && h('small', {}, hint));
 }
 const iconBtn = (label, glyph, run, disabled = false) => h('button', { type: 'button', class: 'ed-icon', 'aria-label': label, title: label, disabled, on: { click: run } }, glyph);
