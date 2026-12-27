@@ -206,6 +206,16 @@ const KEEP = [
 const LABEL = { cat: 'Bastet', hat: 'Vietnam', ship: 'Logistics', belt: 'Martial arts', trophy: 'Awards', globe: 'World', brushes: 'Portfolio' };
 const brassLabel = (text) => { const l = el('div', 'lip', text); l.setAttribute('aria-hidden', 'true'); return l; };
 
+// fetched while the visitor is still in the room, so they stand on the shelf when it opens
+const ready = [];
+export function keepsakesAhead() {
+  if (ready.length || navigator.connection?.saveData) return;
+  const ids = KEEP.filter(([, about]) => books.some((b) => about.test(b.title))).map(([id]) => id);
+  for (const id of ['cat', 'cat-ear', 'cat-shut', 'stack1', 'stack2', ...ids]) {
+    const i = new Image(); i.src = `img/keep/${id}.webp`; i.decode().catch(() => {}); ready.push(i);
+  }
+}
+
 // a second row of books standing in the dark behind the first
 let behindPic = '';
 const STACK1 = 512 / 257, STACK2 = 512 / 205;

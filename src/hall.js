@@ -627,6 +627,7 @@ function startHall() {
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
   finish.start(hall.clientWidth, hall.clientHeight);
+  loads.push(finish.compile());       // the cat's own shaders follow when she has arrived
   loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return finish.compile(); }));
 
   let last = performance.now();

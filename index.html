@@ -23,8 +23,8 @@
     // opens it, and Back or #top returns to the room. Scrolling never leads from one to the other.
     var root = document.documentElement, first = true;
     root.classList.add('is3d');
-    // the cat's shape is the largest file the room waits for: start it now, alongside the script
-    var cat = document.createElement('link'); cat.rel = 'preload'; cat.as = 'fetch'; cat.href = 'models/cats.bin'; cat.crossOrigin = 'anonymous'; document.head.appendChild(cat);
+    // straight to the room: the cat's shape is the largest file it waits for, so start it alongside the script
+    if (location.hash === '#fall-end') { var cat = document.createElement('link'); cat.rel = 'preload'; cat.as = 'fetch'; cat.href = 'models/cats.bin'; cat.crossOrigin = 'anonymous'; document.head.appendChild(cat); }
     window.plainPage = function () {
       var open = /^#(about|work|experience|certificates|contact)$/.test(location.hash), was = root.classList.contains('plain-open');
       root.classList.toggle('plain-open', open);
@@ -38,7 +38,7 @@
     addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
-<link rel="modulepreload" href="js/well.js?v=495eaf8c">
+<link rel="modulepreload" href="js/well.js?v=befe3b67">
 </head>
 <body class="page-well">
 <a class="skip" href="#about">Skip to the plain version</a>
@@ -210,6 +210,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js?v=495eaf8c" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
+<script type="module" src="js/well.js?v=befe3b67" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

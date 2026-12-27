@@ -10,7 +10,7 @@ import {
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk,
+  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -24,7 +24,7 @@ import { makeBookend, makeCable, makeCans, makeConduit, makeLamp, makeMap, makeP
 import './boot.js';
 import { artworks, projects, books } from './data.js';
 import { makeClock } from './clock.js';
-import { openBook } from './book.js';
+import { keepsakesAhead, openBook } from './book.js';
 import { openProject } from './viewer.js';
 import { ask, fetchAhead, go, isCovered, sideways, takeNote, turnFirst } from './turn.js';
 
@@ -347,16 +347,24 @@ function startWell() {
   const BASE = 0xeadfca, DIM = 0x8f8672, HOT = new Color(0.96, 0.92, 0.84);
   const loader = new TextureLoader();
   const texCache = new Map();
+  // Someone who starts at the top waits only for the slides nearest the opening view. The others
+  // are asked for once that view is up, so they do not hold it back on a slow connection.
+  const atTop = location.hash !== '#fall-end' && !takeNote('land');
+  const NEAR = 5, later = [];
   const loads = [];
   const screenGeo = new PlaneGeometry(SW, SH);
   const litMeshes = [];
-  for (const [slot, sl] of lit) {
+  for (const [slot, sl] of [...lit].sort(([a], [b]) => b.y - a.y)) {
     if (!texCache.has(sl.src)) {
-      const t = loader.load(sl.src, () => paintStrip());
+      const t = new Texture();
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      const get = () => {
+        const img = new Image(); img.src = sl.src;
+        return img.decode().then(() => { t.image = img; t.needsUpdate = true; paintStrip(); renderer.initTexture(t); }, () => {});
+      };
+      if (atTop && texCache.size >= NEAR) later.push(get); else loads.push(get());
       texCache.set(sl.src, t);
-      loads.push(new Promise((res) => { const img = new Image(); img.onload = img.onerror = res; img.src = sl.src; }));
     }
     const m = new Mesh(screenGeo, screenMat(texCache.get(sl.src), BASE));
     place(m, slot, 0.065);
@@ -1416,7 +1424,7 @@ function startWell() {
       if (moving || turned) keyShadow.redraw(false);
       else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0) keyShadow.redraw(true);
       finish.render(now);
-      if (!fetched && pShown > 0.98) { fetched = true; setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
+      if (!fetched && pShown > 0.98) { fetched = true; keepsakesAhead(); setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
     } else finish.pause();
     requestAnimationFrame(frame);
   }
@@ -1428,14 +1436,18 @@ function startWell() {
     document.documentElement.classList.add('falling');
     ask();
   }
-  if (takeNote('land') || location.hash === '#fall-end') {
+  if (!atTop) {
     history.replaceState(null, '', location.pathname);
     land();
   }
-  loads.push(cat.ready.then(() => { shelfSpot.shadow.needsUpdate = true; return finish.compile(); }));
+  // The cat is far below the opening view, so she may arrive after it.
+  cat.group.visible = false;
+  loads.push(finish.compile());
+  const catIn = cat.ready.then(() => finish.compile()).then(() => { cat.group.visible = true; shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined(); }).catch(() => {});
+  if (!atTop) loads.push(catIn);
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     readScroll();
-    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); });
+    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); later.forEach((get) => get()); });
   });
 }
 

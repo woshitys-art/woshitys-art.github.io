@@ -1,7 +1,7 @@
 // The finish every 3D room shares: ACES tone mapping, a light bloom, a soft vignette and
 // fine film grain, plus a quality level that steps down when frames stay slow.
 import './lean.js';
-import { HalfFloatType, MathUtils, MeshBasicMaterial, NoBlending, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+import { HalfFloatType, MathUtils, Mesh, MeshBasicMaterial, NoBlending, PlaneGeometry, Scene, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three-addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
 
@@ -13,6 +13,7 @@ const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bl
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(PIXELS);
+  renderer.debug.checkShaderErrors = false;       // asking after each one makes the page wait for it
   // only the colours are wanted afterwards, so the smoothed depth is thrown away, not copied
   const room = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4, resolveDepthBuffer: false });
   const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.55, 0.85), quad = new FullScreenQuad();
@@ -115,11 +116,14 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     start(w, h) { W = w; H = h; setLevel(level); },
     // build every shader before the first frame, so nothing stalls on the way
     compile() {
-      renderer.setRenderTarget(room);
-      const done = renderer.compileAsync(scene, camera).catch(() => {});
+      const flat = new PlaneGeometry(2, 2).deleteAttribute('normal'), build = (target, what) => { renderer.setRenderTarget(target); return renderer.compileAsync(what, camera).catch(() => {}); };
+      const sheets = (...list) => { const s = new Scene(); list.forEach((m) => s.add(new Mesh(flat, m))); return s; };
+      const all = [build(room, scene), build(bloom.renderTargetBright, sheets(bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial)), build(null, sheets(grade))];
       renderer.setRenderTarget(null);
-      return done;
+      return Promise.all(all);
     },
+    // something new has joined the room: send it to the graphics card with the next picture
+    joined() { warm = false; },
     render(now) {
       grade.uniforms.uTime.value = (now % 10000) / 1000;
       renderer.setRenderTarget(room);
