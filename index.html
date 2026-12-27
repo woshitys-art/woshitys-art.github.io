@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css?v=653c37fd">
+<link rel="stylesheet" href="css/site.css?v=7687962f">
 <script>
   // Decide before paint whether the 3D well runs. Without WebGL or with reduced
   // motion the page is the plain version from the first frame.
@@ -31,6 +31,8 @@
     else {
       var pic = document.createElement('link'); pic.rel = 'preload'; pic.as = 'image'; pic.fetchPriority = 'high';
       pic.href = innerWidth < innerHeight ? 'img/opening-tall.webp' : 'img/opening.webp'; document.head.appendChild(pic);
+      // the harbour in that room: the city, its lights on the water, the ship and the boat
+      ['city', 'water', 'craft'].forEach(function (n) { var h = document.createElement('link'); h.rel = 'preload'; h.as = 'image'; h.href = 'img/quay/' + n + '.webp'; document.head.appendChild(h); });
       // a press on the button before the script has arrived is kept for it
       addEventListener('click', function (e) { if (!window.wellUp && e.target.closest('[data-start]')) { window.goEarly = true; root.classList.add('going'); } });
     }
@@ -47,8 +49,8 @@
     addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
-<link rel="modulepreload" href="js/well.js?v=2ae7be48">
-<link rel="modulepreload" href="js/shared-2AZNRQLJ.js">
+<link rel="modulepreload" href="js/well.js?v=61499b45">
+<link rel="modulepreload" href="js/shared-J5RBE2EN.js">
 </head>
 <body class="page-well">
 <a class="skip" href="#about">Skip to the plain version</a>
@@ -221,6 +223,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js?v=2ae7be48" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
+<script type="module" src="js/well.js?v=61499b45" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

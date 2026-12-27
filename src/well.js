@@ -10,7 +10,7 @@ import {
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
-  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture, Box3,
+  BackSide, DoubleSide, MathUtils, RepeatWrapping, Plane, ShaderChunk, Texture, Box3, LinearFilter,
 } from 'three';
 import { doorCase, doorwayMat } from './doorway.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -27,7 +27,7 @@ import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, FADE, fetchAhead, go, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
+import { ask, FADE, fetchAhead, glimpse, go, isCovered, prepare, prepared, seamless, sideways, takeNote, turnFirst } from './turn.js';
 import { makeGait } from './gait.js';
 import { makeQuay } from './quay.js';
 
@@ -1007,7 +1007,7 @@ function startWell() {
 
   // ---------- the quay round the mouth of the well ----------
   const frozen = new URLSearchParams(location.search).get('still');      // ?still=12 holds the harbour at 12 seconds, for tools/opening.mjs
-  const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small, from: +frozen || 0 });
+  const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small, from: +frozen || 0, ready: (t) => renderer.initTexture(t) });
   scene.add(quay.group);
   {
     const steel = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.6, side: BackSide });
@@ -1064,7 +1064,7 @@ function startWell() {
   const LONGEST = 5500, CALM = 1.7;        // milliseconds for the longest walk; steps a second
   // A walk across the room: { from, to, k, dur, until, then }. If `until` says that what waits at the
   // end is not ready, the last steps slow down. A walk `through` a door keeps its pace to the end and
-  // calls `then` FADE milliseconds before it. The view stays at the end until something else is set.
+  // looks straight ahead, at `to.dir`, as it comes to it. The view stays at the end until something else is set.
   let override = null, near = 0;           // near: how far the visitor has come up to the shelf
   const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
   function walk(to, pace, { then, until, shelf, through } = {}) {
@@ -1072,7 +1072,7 @@ function startWell() {
     const dur = MathUtils.clamp((far / pace / rests) * 1000, 1200, LONGEST);
     // a longer way takes longer steps, not quicker ones
     const stride = Math.max(0.75, far / (dur / 1000) / rests / CALM);
-    override = { from, to, k: 0, dur, stride, then, until, shelf, through, pace: 1, due: through ? 1 - FADE / dur : 1, speed: far / (dur / 1000) / rests };
+    override = { from, to, k: 0, dur, stride, then, until, shelf, through, pace: 1, speed: far / (dur / 1000) / rests };
     return dur;
   }
   // how far along the way at time k: sets off, keeps one even pace, comes to a stop
@@ -1085,7 +1085,7 @@ function startWell() {
   function stepWalk(ms) {
     const o = override, way = o.through ? onward : stroll, before = way(o.k);
     if (o.k < 1) {
-      const free = !o.then || !o.until || o.until(), stop = Math.min(0.93, o.due);
+      const free = !o.then || !o.until || o.until(), stop = 0.93;
       const pace = free ? 1 : MathUtils.clamp((stop - o.k) / 0.35, 0.02, 1);
       o.pace += (pace - o.pace) * (1 - Math.exp(-ms / 250));           // the feet slow down and set off again gently
       o.k = Math.min(free ? 1 : Math.max(o.k, stop), o.k + (Math.min(ms, 100) / o.dur) * o.pace);
@@ -1093,9 +1093,10 @@ function startWell() {
     const e = way(o.k);
     cur.pos.lerpVectors(o.from.pos, o.to.pos, e);
     gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { stride: o.stride, most: o.through ? 1 : Math.min(1, (1 - o.k) * 5) });
-    cur.dir.lerpVectors(o.from.dir, o.to.dir, MathUtils.smootherstep(o.k, 0, 0.6)).normalize();
+    if (o.through) cur.dir.lerpVectors(o.from.dir, o.through, MathUtils.smootherstep(o.k, 0, 0.45)).lerp(o.to.dir, MathUtils.smootherstep(o.k, 0.4, 0.95)).normalize();
+    else cur.dir.lerpVectors(o.from.dir, o.to.dir, MathUtils.smootherstep(o.k, 0, 0.6)).normalize();
     cur.roll = 0;
-    if (o.k >= o.due && o.then) { const f = o.then; o.then = null; f(); }
+    if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
   }
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
@@ -1451,21 +1452,54 @@ function startWell() {
   // back from the hallway without a page load: stand where the door walk began
   function roomAgain() {
     if (renderer.getContext().isContextLost()) { location.href = 'index.html#fall-end'; location.reload(); return; }
-    override = null; stage.classList.remove('leaving');
+    override = null; stage.classList.remove('leaving', 'through'); doorway.material.uniforms.uMix.value = 0;
+  }
+  // The gallery as it looks from here, drawn by its own page onto the pane in the doorway. Positions are
+  // told from the middle of the doorway: x to the right, y up from the floor, z in through the door.
+  const inDoor = (v) => { v.transformDirection(door.matrixWorld.clone().invert()); return v.set(v.x, v.y, -v.z); };
+  const atDoor = (v) => { door.worldToLocal(v); return v.set(v.x, v.y, -v.z); };
+  let pane = null;
+  function throughDoor(now, dt) {
+    const u = doorway.material.uniforms;
+    if (!override?.through || isCovered() || !seamless()) return;
+    camera.updateMatrixWorld();
+    // only the part of the view that the doorway takes up is drawn
+    const part = [1, 1, 0, 0], p = new Vector3();
+    for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
+      door.localToWorld(p.set((x * doorW) / 2, y * doorH, 0)).applyMatrix4(camera.matrixWorldInverse);
+      if (p.z > -0.12) { part.splice(0, 4, 0, 0, 1, 1); break; }
+      p.applyMatrix4(camera.projectionMatrix); const s = p.x / 2 + 0.5, t = p.y / 2 + 0.5;
+      part[0] = Math.min(part[0], s); part[1] = Math.min(part[1], t); part[2] = Math.max(part[2], s); part[3] = Math.max(part[3], t);
+    }
+    const view = glimpse({
+      at: atDoor(camera.position.clone()), dir: inDoor(new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)), up: inDoor(new Vector3(0, 1, 0).applyQuaternion(camera.quaternion)),
+      fov: camera.fov, aspect: camera.aspect, part: part.map((n) => MathUtils.clamp(n, 0, 1)), now,
+    });
+    if (!view) return;
+    if (!pane || pane.image !== view || pane.wide !== view.width || pane.high !== view.height) {
+      pane?.dispose(); pane = new CanvasTexture(view); pane.wide = view.width; pane.high = view.height;
+      pane.minFilter = LinearFilter; pane.generateMipmaps = false; u.uView.value = pane;
+    }
+    pane.needsUpdate = true;
+    u.uSize.value.set(finish.size.width, finish.size.height);
+    u.uMix.value = Math.min(1, u.uMix.value + dt / 0.9);
   }
   // walk to the door and through it
   function goThroughDoor() {
     guide.off();
     if (override) return;
-    // the gallery is built on the way there, and the last steps wait for it (for 9 seconds at most)
-    prepare('art.html');
+    // the gallery is built on the way there, if it was not yet, and the last steps wait for it (for 9 seconds at most)
+    prepare('art.html', true);
+    stage.classList.add('through');
     const start = here(), target = door.position.clone().setY(LAND_Y), late = performance.now() + 9000;
     const dir = target.clone().sub(start.pos).normalize();
-    const ready = () => prepared() || performance.now() > late;
-    // it stops for nothing: the gallery fades in over the last steps, and its own first steps carry on
-    walk({ pos: target.addScaledVector(dir, -0.25), dir }, PACE, { until: ready, through: true, then: () => {
-      const { amp, phase } = gait.now, way = { pace: override.speed * override.pace, amp, phase };
-      if (seamless()) { go('art.html', roomAgain, way); return; }
+    const seen = doorway.material.uniforms.uMix;
+    const ready = () => (prepared() && (!seamless() || seen.value > 0.95)) || performance.now() > late;
+    // The real gallery shows in the doorway (`throughDoor`), so at the sill the other page takes over the same
+    // view in mid-stride. It ends just short of the opening, which fills the view from there.
+    walk({ pos: target.addScaledVector(doorDir, -0.1), dir: doorDir }, PACE, { until: ready, through: dir, then: () => {
+      const { amp, phase } = gait.now, way = { pace: override.speed * override.pace, amp, phase, fov: camera.fov, at: atDoor(cur.pos.clone()), dir: inDoor(cur.dir.clone()) };
+      if (seamless() && seen.value) { go('art.html', roomAgain, way); return; }
       stage.classList.add('leaving');
       setTimeout(() => go('art.html', roomAgain, way), FADE);
     } });
@@ -1589,13 +1623,14 @@ function startWell() {
       if (shelfSpot.shadow.needsUpdate || Math.abs(aim - aimed) > 2e-5) { keyShadow.stale(); aimed = aim; }
       if (moving || turned) keyShadow.redraw(false);
       else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0) keyShadow.redraw(true);
+      throughDoor(now, dt);
       finish.render(now);
       // while nothing is going on, make the library and then the gallery ready
       if (pShown > 0.98 && roomReady && finish.level === 0 && !flying && !bookFly && !override && !drag && !tapeFly) {
         quiet ||= performance.now();
         const still = performance.now() - quiet;
         if (still > 1500) readyLibrary();
-        if (still > 3500) prepare('art.html');
+        if (still > 2200) prepare('art.html');
       }
       if (!fetched && pShown > 0.98) { fetched = true; keepsakesAhead(); setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
     } else finish.pause();
@@ -1636,7 +1671,9 @@ function startWell() {
   if (!atTop) loads.push(catIn);
   // at the top a slow connection does not hold the view back: screens light up as slides arrive
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)]).then(() => {
+  // but the city across the water has to be there; the still picture stands in for it meanwhile
+  const shore = atTop ? Promise.race([quay.loaded, wait(15000)]) : null;
+  Promise.all([shore, Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)])]).then(() => {
     readScroll();
     requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); prepareRoom?.(); quay.catComes(); Promise.all(loads).then(otherSlides); });
   });

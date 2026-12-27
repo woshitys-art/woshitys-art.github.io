@@ -1,16 +1,15 @@
 // Where the visitor arrives: a quay in Singapore's harbour at night, with the mouth of the well in the
-// ground. The city, the port cranes and a container ship stand across the water, the same ones the
-// hallway's windows look out on (harbour.js). No real lights are added, so nothing in the room below
+// ground. The city, the port cranes and a container ship stand across the water: they are modelled and
+// photographed in Blender by tools/harbour.py and laid out here by direction. No real lights are added, so nothing in the room below
 // changes: the light of two lamps, the moon and the well is worked out here, once for the things
 // that stand on the quay and per pixel for its wet concrete.
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry,
-  Mesh, MeshBasicMaterial, Path, PlaneGeometry, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial,
+  Mesh, MeshBasicMaterial, MirroredRepeatWrapping, Path, PlaneGeometry, ShaderMaterial, Shape, ShapeGeometry, SphereGeometry, Sprite, SpriteMaterial,
   SRGBColorSpace, Texture, TextureLoader, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { behind } from './lean.js';
-import { SHORE } from './harbour.js';
 import { canvasTex, mulberry } from './textures.js';
 
 const EDGE = 8.4;                                  // how far from the middle of the well the quay ends
@@ -20,27 +19,62 @@ const rad = Math.PI / 180;
 const MOON = new Vector3(-Math.sin(MOON_AZ * rad) * Math.cos(MOON_EL * rad), Math.sin(MOON_EL * rad), Math.cos(MOON_AZ * rad) * Math.cos(MOON_EL * rad));
 const v3 = (a) => `vec3(${[...a].map((n) => n.toFixed(4)).join(', ')})`;
 
-export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
+// where the cranes in the picture have their booms: both ends of the trolley's way in degrees, how
+// many degrees a metre looks there, and how many metres a container may go down (two work over a ship)
+const BOOMS = [
+  [32.22, 3.50, 28.10, 3.63, 0.0931, 22.0], [26.69, 2.89, 23.16, 2.96, 0.0769, 3.0], [22.38, 2.40, 19.39, 2.44, 0.0638, 3.0],
+  [18.95, 2.00, 16.43, 2.02, 0.0531, 20.0], [-38.48, 3.09, -34.60, 3.16, 0.0823, 24.0], [-33.87, 2.40, -30.80, 2.43, 0.0639, 24.0],
+];
+
+const hoist = (b) => { const [x0, y0, x1, y1, k, drop] = b.map((n) => n.toFixed(4)); return `load(c, a, vec2(${x0}, ${y0}), vec2(${x1}, ${y1}), ${k}, ${drop}, ${(BOOMS.indexOf(b) * 2.1 + 0.3).toFixed(1)});`; };
+
+export function makeQuay({ y, hole, concrete, noise, small, from = 0, ready }) {
   const group = new Group(), uTime = { value: from };
   group.position.y = y;
 
   // ---------- sky, city and sea ----------
   // everything is placed by direction, so it stands still in the distance while the visitor walks
+  const pic = (name) => {
+    const t = new Texture(), img = new Image(); t.colorSpace = SRGBColorSpace; t.wrapS = MirroredRepeatWrapping;
+    img.src = `img/quay/${name}.webp`;
+    return [t, img.decode().then(() => { t.image = img; t.needsUpdate = true; ready?.(t); }, () => {})];
+  };
+  const [[city, a], [water, b], [craft, d]] = ['city', 'water', 'craft'].map(pic);
   const sky = new Mesh(new SphereGeometry(90, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), new ShaderMaterial({
-    side: 1, depthWrite: false, uniforms: { uNoise: { value: noise }, uTime },
+    side: 1, depthWrite: false, uniforms: { uNoise: { value: noise }, uCity: { value: city }, uWater: { value: water }, uCraft: { value: craft }, uTime },
     vertexShader: 'varying vec3 vW; void main(){ vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-    fragmentShader: `varying vec3 vW; uniform sampler2D uNoise; uniform float uTime;
-
-      #define FOOT 0.0
-      #define ALIVE uTime
-      ${SHORE}
+    fragmentShader: `#define SHIP vec4(7.0, 7.0, 625.0, 147.0)
+      #define BOAT vec4(7.0, 170.0, 250.0, 133.0)
+      #define BUOY vec4(274.0, 170.0, 57.0, 99.0)
+      varying vec3 vW; uniform sampler2D uNoise, uCity, uWater, uCraft; uniform float uTime;
+      float one;                                                   // one pixel, in degrees
+      float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float lamp(vec2 p, float r) { return exp(-dot(p, p) / (r * r) * 1.6); }
+      // One thing from the sheet: its corner and size there, its scale in dots to a degree, and p in
+      // degrees from its lower left corner
+      vec4 thing(vec2 p, vec4 at, float dots, float soft) {
+        vec2 q = p * dots;
+        if (q.x < 0.0 || q.y < 0.0 || q.x > at.z || q.y > at.w) return vec4(0.0);
+        return textureLod(uCraft, (vec2(at.x, 320.0 - at.y - at.w) + q) / vec2(640.0, 320.0), max(0.0, log2(one * dots) + soft));
+      }
+      vec3 bright(vec3 c) { return c * (1.0 + 1.1 * dot(c, c) * 0.33); }       // lamps are far brighter than a picture can hold
+      void over(inout vec3 c, vec4 t) { c = mix(c, bright(t.rgb), t.a); }
+      // what hangs under a crane: the trolley runs out along the boom, and a container goes down and up under it.
+      // from and to are the ends of its way, k how large a metre looks there, drop how far down it may go
+      void load(inout vec3 c, vec2 a, vec2 from, vec2 to, float k, float drop, float w) {
+        vec2 at = a - mix(from, to, 0.5 + 0.5 * sin(uTime * 0.16 + w));
+        float m = k * 10.5, low = -k * (5.0 + drop * (0.5 + 0.5 * sin(uTime * 0.27 + w * 1.7)));
+        if (abs(at.x) > m * 0.5 || at.y > m * 0.3 || at.y < low - m * 0.4) return;
+        float wire = max(one * 0.5, k * 0.12), x = abs(abs(at.x) - k * 1.1);
+        c = mix(c, vec3(0.03, 0.035, 0.05), (1.0 - smoothstep(wire * 0.5, wire * 1.5, x)) * step(low, at.y) * step(at.y, 0.0) * min(1.0, k * 0.3 / one));
+        over(c, thing((at + vec2(0.0, k * 1.5)) / m + 0.5, vec4(470.0, 170.0, 60.0, 60.0), 60.0, log2(1.0 / m)));
+        over(c, thing((at - vec2(0.0, low)) / m + 0.5, vec4(350.0 + 60.0 * step(0.5, fract(w)), 170.0, 60.0, 60.0), 60.0, log2(1.0 / m)));
+      }
       void main(){
         vec3 d = normalize(vW - cameraPosition);
         vec2 a = degrees(vec2(atan(-d.x, d.z), asin(clamp(d.y, -1.0, 1.0))));       // to the right of straight ahead, and up
-        float one = max(fwidth(a.y), 0.004);
-        vec2 p = vec2((a.x - 11.0) * 0.46, a.y * 0.46);            // the far shore is nearer than it is from the hallway
-        px = one * 0.46;
-        p.x = mod(p.x + 14.0, 34.0) - 14.0;
+        one = max(fwidth(a.y), 0.004);
         vec3 haze = vec3(0.040, 0.068, 0.165);
         vec3 c = mix(haze * 0.85, vec3(0.004, 0.008, 0.030), smoothstep(0.0, 24.0, a.y));
         c += vec3(0.060, 0.034, 0.016) * exp(-max(a.y, 0.0) * 0.22);       // the glow of the city on the air
@@ -48,7 +82,15 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
         // measured on the screen, so the moon is round wherever it stands in the view
         vec2 mx = dFdx(m), my = dFdy(m); m = vec2(m.x * my.y - m.y * my.x, m.y * mx.x - m.x * mx.y) / (mx.x * my.y - mx.y * my.x) * length(my);
         float r = length(m);
-        if (a.y > 0.0) {
+        // where the things that move are now: the ship going out, a launch nearer by, a buoy; the small ones rock on the swell
+        vec2 ship = vec2(mod(a.x - 8.4 - uTime * 0.185 + 65.0, 130.0) - 65.0, a.y + 0.57);
+        vec2 boat = a - vec2(34.0 - mod(uTime * 0.62 + 20.0, 80.0), -2.2 + 0.03 * sin(uTime * 1.1));
+        vec2 buoy = a - vec2(1.5, -3.34 + 0.05 * sin(uTime * 1.3 + 1.0));
+        float sway = 0.03 * sin(uTime * 0.9); boat.y -= boat.x * sway * 0.6; buoy.x += buoy.y * 0.06 * sin(uTime * 1.0);
+        vec4 town = vec4(0.0);
+        if (a.y < 9.4 && a.y > -0.66) town = textureLod(uCity, vec2((a.x + 50.0) / 100.0, (a.y + 0.66) * 40.96 / 416.0), max(0.0, log2(one * 40.96) - 0.35));
+        if (town.a > 0.996) {}                                     // no sky to work out behind a building
+        else if (a.y > 0.0) {
           vec2 cell = a * 0.62, at = floor(cell); float k = hash2(at);
           vec2 star = fract(cell) - vec2(0.2 + 0.6 * hash2(at + 7.0), 0.2 + 0.6 * hash2(at + 19.0));
           c += vec3(0.62, 0.72, 0.95) * step(0.74, k) * (0.12 + 0.88 * pow(max(k - 0.74, 0.0) / 0.26, 3.0)) * exp(-dot(star, star) / pow(max(0.034, one * 0.45), 2.0)) * smoothstep(4.0, 14.0, a.y) * smoothstep(0.16, 0.5, r)
@@ -65,30 +107,52 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
         } else {
           // the sea: ripples that close up towards the horizon, the moon's road, the lights of the shore drawn out
           float deep = -a.y, z = 1.0 / (deep + 0.35), t = uTime * 0.03;
-          float ripple = texture2D(uNoise, vec2(a.x * 0.010 * (1.0 + z) + t * 0.4, z * 2.6 + t)).r * 0.45 + texture2D(uNoise, vec2(a.x * 0.026 - t * 0.6, z * 9.0 + deep * 0.16 - t)).r * 0.55;
-          c = mix(haze * 0.72, vec3(0.012, 0.024, 0.075), smoothstep(0.0, 22.0, deep)) * (0.72 + 0.56 * ripple);
+          // wavelets that lie flat on the water, seen near by, over longer streaks
+          vec2 lies = d.xz / -d.y * 4.0; float near = smoothstep(1.2, 5.0, deep);
+          float ripple = mix(texture2D(uNoise, vec2(a.x * 0.026 - t * 0.6, z * 9.0 + deep * 0.16 - t)).r, texture2D(uNoise, lies * vec2(0.075, 0.190) + vec2(t * 0.5, -t)).r, 0.28 + 0.30 * near);
+          c = mix(vec3(0.030, 0.045, 0.100), vec3(0.010, 0.019, 0.052), smoothstep(0.0, 22.0, deep)) * (0.72 + 0.56 * ripple);
           float road = (a.x - ${MOON_AZ.toFixed(1)}) / (1.1 + deep * 0.34); road = exp(-road * road);
           c += vec3(0.42, 0.55, 0.80) * road * smoothstep(0.45, 0.62, ripple) * 0.75 * exp(-deep * 0.05);
-          float lane = hash(floor(p.x / 0.6) + 2.0), across = (fract(p.x / 0.6) - 0.5) * 5.0;
-          c += vec3(0.50, 0.31, 0.13) * step(0.5, lane) * exp(-across * across) * exp(-deep * 0.42) * smoothstep(0.40, 0.6, ripple) * 0.75;
+          // every light over there, drawn out into a column by the slopes of the waves (see tools/harbour.py)
+          float swing = (ripple - 0.5) * (0.25 + deep * 0.16);
+          vec3 drawn = textureLod(uWater, vec2((a.x + swing + 50.0) / 100.0, 1.0 - sqrt(min(deep + swing * 0.9, 23.0) / 24.0)), 0.0).rgb;
+          c += drawn * (0.10 + 0.95 * smoothstep(0.42, 0.64, ripple)) * (1.0 - 0.45 * near);
+          // the ship, the boat and the buoy stand in it too, upside down
+          vec2 q; vec4 s;
+          if (abs(ship.x) < 8.0 && deep < 4.6) {
+            q = vec2(ship.x + swing * 0.7, (-0.57 - a.y) * 0.62 + swing * 0.12);
+            s = thing(q + vec2(7.1, 0.18), SHIP, 44.0, 1.2); c = mix(c, s.rgb * 0.75, s.a * 0.75 * smoothstep(3.2, 0.4, deep));
+          }
+          if (abs(boat.x) < 3.0) {
+            q = vec2(boat.x + swing * 0.35, (-2.2 - a.y) * 0.8 + swing * 0.1);
+            s = thing(vec2(q.x - q.y * sway + 2.4, q.y + 0.38), BOAT, 52.0, 0.8); c = mix(c, s.rgb * 0.8, s.a * 0.7);
+          }
+          if (abs(buoy.x) < 1.0) {
+            q = vec2(buoy.x + swing * 0.2, (-3.34 - a.y) * 0.9 + swing * 0.06);
+            s = thing(q + vec2(0.55, 0.20), BUOY, 52.0, 0.8); c = mix(c, s.rgb * 0.7, s.a * 0.6);
+          }
         }
-        if (a.y < 0.0) {
-          // a small boat crosses nearer by, and a buoy blinks; both rock on the swell
-          vec2 b = a - vec2(34.0 - mod(uTime * 0.62 + 20.0, 80.0), -2.55 + 0.035 * sin(uTime * 1.1));
-          b.y -= b.x * 0.03 * sin(uTime * 0.9);
-          float one2 = px; px = one;
-          float hull = max(fill(max(abs(b.y - 0.13) - 0.13, abs(b.x) - 0.85 - b.y * 0.5)), max(box(b, vec2(-0.1, 0.2), vec2(0.55, 0.52)), line(b, vec2(0.2, 0.5), vec2(0.2, 0.95), 0.018)));
-          c += vec3(0.95, 0.52, 0.2) * 0.5 * exp(-b.x * b.x * 9.0) * smoothstep(0.02, -0.05, b.y) * exp(min(b.y, 0.0) * 1.5) * (0.35 + 0.65 * smoothstep(-0.3, 0.6, sin(b.y * 26.0 + uTime * 2.4 + sin(b.x * 9.0))));
-          c = mix(c, vec3(0.008, 0.012, 0.028), hull);
-          c += vec3(1.0, 0.62, 0.28) * (box(b, vec2(0.0, 0.31), vec2(0.4, 0.43)) * 0.8 + lamp(b, vec2(0.2, 0.98), 0.07));
-          vec2 u = a - vec2(1.5, -3.5 + 0.05 * sin(uTime * 1.3 + 1.0));
-          float on = smoothstep(0.55, 0.95, sin(uTime * 1.9));
-          c = mix(c, vec3(0.010, 0.012, 0.024), max(fill(max(abs(u.y - 0.12) - 0.12, abs(u.x) - 0.2 + u.y * 0.35)), line(u, vec2(0.0, 0.2), vec2(0.0, 0.5), 0.03)));
-          c += vec3(1.0, 0.13, 0.07) * on * (lamp(u, vec2(0.0, 0.56), 0.08) + 0.13 * lamp(u, vec2(0.0, 0.56), 0.55) + 0.4 * exp(-u.x * u.x * 60.0) * smoothstep(0.0, -0.1, u.y) * exp(min(u.y, 0.0) * 2.0) * smoothstep(-0.2, 0.7, sin(u.y * 24.0 + uTime * 2.2)));
-          px = one2;
+        if (town.a > 0.0) {
+          vec4 t = town;
+          // now and then somebody turns a light on or off
+          vec2 room = floor(a * vec2(6.0, 9.0)); float who = hash2(room), peak = max(t.r, max(t.g, t.b));
+          float off = step(0.72, who) * step(0.1, sin(uTime * (0.10 + 0.25 * fract(who * 71.0)) + who * 900.0)) * step(0.35, a.y) * step(t.b * 1.2, t.r) * step(abs(a.x + 10.0), 23.0);          // not in the ports
+          t.rgb *= mix(1.0, min(1.0, 0.10 / max(peak, 0.01)), off);
+          float red = smoothstep(0.10, 0.35, t.r - 2.2 * max(t.g, t.b));                 // the lights that warn aeroplanes
+          t.rgb = mix(t.rgb, vec3(1.0, 0.10, 0.06) * (0.12 + 1.3 * smoothstep(0.1, 0.9, sin(uTime * 2.1 + floor(a.x / 1.7) * 2.4))), red);
+          over(c, t);
         }
-        c = mix(c, haze * 0.12, box(p, vec2(-99.0, 0.0), vec2(99.0, 0.09)));      // the far quays
-        if (p.y > -1.2 && p.y < 4.2) shore(p, haze, c);
+        if (a.y > 0.4 && a.y < 4.2) {
+          if (a.x > 15.0) { ${BOOMS.slice(0, 4).map(hoist).join(' ')} }
+          else if (a.x < -29.0) { ${BOOMS.slice(4).map(hoist).join(' ')} }
+        }
+        if (a.y < 0.0 && abs(boat.x) < 2.6) over(c, thing(vec2(boat.x + boat.y * sway + 2.4, boat.y + 0.55), BOAT, 52.0, -0.3));
+        if (a.y < 0.0 && abs(buoy.x) < 1.6) {
+          over(c, thing(buoy + vec2(0.55, 0.20), BUOY, 52.0, -0.3));
+          float on = smoothstep(0.55, 0.95, sin(uTime * 1.9)); vec2 u = buoy - vec2(0.0, 1.24);
+          c += vec3(1.0, 0.13, 0.07) * on * (lamp(u, 0.08) + 0.13 * lamp(u, 0.55) + 0.4 * exp(-u.x * u.x * 60.0) * smoothstep(-1.2, -1.35, u.y) * exp(min(u.y + 1.2, 0.0) * 2.0) * smoothstep(-0.2, 0.7, sin(u.y * 24.0 + uTime * 2.2)));
+        }
+        if (abs(a.y) < 3.0 && abs(ship.x) < 7.2) over(c, thing(ship + vec2(7.1, 0.18), SHIP, 44.0, -0.3));
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
@@ -98,9 +162,9 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
   const flat = new Shape(); flat.moveTo(-30, -20); flat.lineTo(30, -20); flat.lineTo(30, EDGE); flat.lineTo(-30, EDGE); flat.closePath();
   const mouth = new Path(); mouth.absarc(0, 0, hole, 0, Math.PI * 2, true); flat.holes.push(mouth);
   const ground = new Mesh(new ShapeGeometry(flat, 96), new ShaderMaterial({
-    side: 2, uniforms: { uMap: { value: concrete.map }, uSurf: { value: concrete.surf }, uNoise: { value: noise }, uTime },
+    side: 2, uniforms: { uMap: { value: concrete.map }, uSurf: { value: concrete.surf }, uNoise: { value: noise }, uCity: { value: city }, uTime },
     vertexShader: 'varying vec3 vW; varying vec2 vP; void main(){ vP = position.xy; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
-    fragmentShader: `varying vec3 vW; varying vec2 vP; uniform sampler2D uMap, uSurf, uNoise; uniform float uTime;
+    fragmentShader: `varying vec3 vW; varying vec2 vP; uniform sampler2D uMap, uSurf, uNoise, uCity; uniform float uTime;
       void main(){
         vec3 eye = normalize(vW - cameraPosition), P = vec3(vP.x, 0.0, vP.y);
         float r = length(vP);
@@ -123,9 +187,9 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
         vec3 c = stone * vec3(0.030, 0.043, 0.085);                             // the sky
         c += stone * vec3(0.10, 0.15, 0.27) * ${MOON.y.toFixed(3)} * 1.6;
         vec3 mirror = mix(vec3(0.050, 0.070, 0.15), vec3(0.008, 0.013, 0.045), smoothstep(0.0, 0.55, rr.y)) + vec3(0.09, 0.05, 0.022) * exp(-max(rr.y, 0.0) * 16.0);
-        {                                                                       // lit windows across the water, drawn out
-          float a = degrees(atan(-rr.x, rr.z)) * 0.77, lane = floor(a), s = fract(sin(lane * 91.345) * 47453.5453), k = (fract(a) - 0.5) * 4.0;
-          mirror += vec3(0.62, 0.38, 0.16) * step(0.45, s) * exp(-k * k) * exp(-max(rr.y, 0.0) * mix(5.0, 11.0, s)) * pool;
+        if (pool > 0.02) {                                                      // the city across the water, upside down
+          vec2 a = degrees(vec2(atan(-rr.x, rr.z), asin(clamp(rr.y, 0.0, 1.0))));
+          if (a.y < 9.4) { vec4 t = textureLod(uCity, vec2((a.x + 50.0) / 100.0, (a.y + 0.66) * 40.96 / 416.0), 4.5); t.r = min(t.r, t.g + t.b); mirror = mix(mirror, t.rgb * 1.5, t.a * pool); }
         }
         mirror += vec3(0.55, 0.68, 0.95) * pow(max(0.0, dot(rr, ${v3(MOON)})), gloss) * 1.4;
         ${LAMPS.map((l) => `{ vec3 to = ${v3(l)} - P; float d2 = dot(to, to); vec3 L = to / sqrt(d2);
@@ -237,7 +301,7 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0 }) {
   }
   group.add(cat);
 
-  return { group, catComes, step(dt) {
+  return { group, catComes, loaded: Promise.all([a, b, d]), step(dt) {
     const t = uTime.value += dt;
     if (!sits) return;
     // she breathes, and flicks an ear, as she does on the shelf

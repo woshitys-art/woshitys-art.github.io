@@ -93,6 +93,8 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 
 .landing { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
 .landing.on { opacity: 1; }
+.through .landing.on { opacity: 0; }
+.through .landing.on > * { pointer-events: none; }
 .landing.on > * { pointer-events: auto; }
 .landing-hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); margin: 0; width: max-content; max-width: 46ch; text-align: center; color: #cfc8ba; font-size: 15px; text-shadow: 0 0 10px #05070b, 0 0 4px #05070b, 0 1px 2px #05070b; }
 .landing-projects { position: absolute; right: var(--pad); bottom: clamp(28px, 7vh, 72px); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; max-height: 60vh; overflow-y: auto; }
@@ -580,8 +582,8 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 @keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 
 /* the hallway open on top of the room, or the other way round, so full screen is kept */
-.over { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; border: 0; background: #05070b; transition: opacity .45s linear; }
-.over.gone { opacity: 0; pointer-events: none; }
+.over { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; border: 0; background: #05070b; transition: opacity .16s linear; }
+.over.gone { opacity: 0; pointer-events: none; transition-duration: .45s; }
 .over.waiting { opacity: 0; pointer-events: none; z-index: -1; }
 
 /* ---------- phones held upright: buttons on the empty floor, clear of the clock and screens ---------- */

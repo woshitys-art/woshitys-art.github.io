@@ -13,6 +13,8 @@
 
 .hall-ui { position: absolute; inset: 0; pointer-events: none; }
 .hall-ui > * { pointer-events: auto; }
+.hall:not(.ready) .hall-ui { opacity: 0; }
+.hall.ready .hall-ui { transition: opacity .9s ease .35s; }
 .back-link { position: absolute; left: var(--pad); top: 88px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 12px; border-radius: 99px; border: 1px solid rgba(242, 163, 58, .55); background: rgba(12, 18, 33, .55); backdrop-filter: blur(6px); text-decoration: none; font-weight: 500; }
 .back-link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .back-link:hover { background: var(--amber); color: var(--amber-ink); }

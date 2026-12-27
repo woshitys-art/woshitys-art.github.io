@@ -9,12 +9,14 @@ export function doorwayMat(w, h, { base, glow, lamp, art = 1, length = 8 }) {
     blending: NoBlending,
     uniforms: {
       uHalf: { value: new Vector2(w / 2, h / 2) }, uLen: { value: length }, uArt: { value: art },
+      uView: { value: null }, uMix: { value: 0 }, uSize: { value: new Vector2(1, 1) },      // a picture of the real room behind it, once there is one
       uBase: { value: new Color(base) }, uGlow: { value: new Color(glow) }, uLamp: { value: new Color(lamp) },
     },
     vertexShader: `varying vec3 vP, vEye;
       void main(){ vP = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vP, vEye;
+      uniform sampler2D uView; uniform float uMix; uniform vec2 uSize;
       uniform vec2 uHalf; uniform float uLen, uArt; uniform vec3 uBase, uGlow, uLamp;
       const float WALL = 0.5, SIDE = 0.42, RISE = 0.3, BAY = 1.9;
       float box(vec2 p, vec2 b, float e){ vec2 d = abs(p) - b; return 1.0 - smoothstep(-e, e, max(d.x, d.y)); }
@@ -79,6 +81,10 @@ export function doorwayMat(w, h, { base, glow, lamp, art = 1, length = 8 }) {
           }
           c *= 0.45 + 0.55 * smoothstep(0.0, 0.42, corner);           // corners gather shade
           c = mix(c, uGlow * 0.5, 0.3 * k);                           // haze with distance
+          if (uMix > 0.0) {
+            vec3 v = texture2D(uView, gl_FragCoord.xy / uSize).rgb;   // drawn for this very view, so it lies pixel on pixel
+            c = mix(c, mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)), uMix);
+          }
         }
         gl_FragColor = vec4(c, 0.0);                                  // 0: keep these colours, no tone mapping
       }`,

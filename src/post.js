@@ -111,6 +111,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   // The first picture also draws what is out of view. It looks the same, but every shape and
   // texture is on the graphics card before the visitor moves, so none is sent halfway there.
   let warm = false;
+  const known = new Set();           // shaders built so far, by `compileInTurn`
   function drawAll() {
     const seen = [];
     scene.traverse((o) => { if (o.frustumCulled) { seen.push(o); o.frustumCulled = false; } });
@@ -132,9 +133,46 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
       renderer.setRenderTarget(null);
       return Promise.all(all);
     },
+    // The same, one shader after another. All at once is quicker, but it keeps the graphics card and
+    // every core busy, and a page that is on the screen meanwhile stands still for a second or two.
+    async compileInTurn(pause, atOnce = () => 1) {
+      const queue = [], built = renderer.info.programs;
+      let going = [];
+      scene.traverse((o) => { if (o.material) queue.push(o); });
+      for (const o of queue) {
+        const key = [o.material].flat().map((m) => m.uuid).join() + !!o.isInstancedMesh + !!o.receiveShadow, before = built.length;
+        if (known.has(key)) continue;
+        known.add(key);
+        renderer.setRenderTarget(room);
+        const one = renderer.compileAsync({ traverse: (f) => f(o), traverseVisible() {} }, camera, scene).catch(() => {});
+        if (built.length === before) continue;               // it shares a shader with something else
+        if (going.push(one) < atOnce()) continue;
+        await Promise.all(going); going = [];
+        await pause();
+      }
+      await Promise.all(going);
+      const flat = new PlaneGeometry(2, 2).deleteAttribute('normal');
+      if (!known.has(grade)) for (const [target, m] of [[bloom.renderTargetBright, bloom.materialHighPassFilter], ...bloom.separableBlurMaterials.map((b) => [bloom.renderTargetBright, b]), [bloom.renderTargetBright, bloom.compositeMaterial], [null, grade]]) {
+        renderer.setRenderTarget(target);
+        await renderer.compileAsync(new Scene().add(new Mesh(flat, m)), camera).catch(() => {});
+        await pause();
+      }
+      known.add(grade);
+      renderer.setRenderTarget(null);
+    },
+    // A picture for another page to show in a doorway: only the part from [left, bottom] to [right, top]
+    // is drawn, and the edges and the grain are left for that page to add. `null` ends it.
+    glimpse(part) {
+      const { width: w, height: h } = room, [l, b, r, t] = part || [0, 0, 1, 1];
+      const x = Math.max(0, Math.floor(l * w) - 2), y = Math.max(0, Math.floor(b * h) - 2);
+      room.scissor.set(x, y, Math.min(w, Math.ceil(r * w) + 2) - x, Math.min(h, Math.ceil(t * h) + 2) - y);
+      room.scissorTest = !!part;
+      grade.uniforms.uVig.value = part ? 0 : vignette; grade.uniforms.uGrain.value = part ? 0 : 0.026;
+    },
+    get size() { return room; },
     // The first picture, a few pieces at a time with `pause()` in between, for a room that is built
     // while something else is on the screen.
-    async firstPicture(pause, share = 6) {
+    async firstPicture(pause, share = 3) {
       const all = [], lights = [];
       scene.traverse((o) => { if (o.isLight) { if (o.castShadow) lights.push(o); } else if (o.material) all.push(o); });
       const layers = all.map((o) => o.layers.mask), culled = all.map((o) => o.frustumCulled);

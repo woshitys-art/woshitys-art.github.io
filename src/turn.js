@@ -17,7 +17,7 @@ function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } 
 
 // the other page, open on top of this one (see `go`), or `spare` while it loads out of sight
 let over = null, spare = null, back = null, home = '', title = '';
-let shownAt = 0;                 // when the other page began to fade in over this one
+let peek = null, hurry = false;   // draws the page out of sight as seen through the door; someone is on the way there
 let loaded = false, raise = null;          // the page out of sight is built; call `raise` to start it
 // (shown inside someone else's page, asking about the parent is refused with an error)
 const inside = (() => { try { return window !== parent && typeof parent.closeOver === 'function'; } catch { return false; } })();
@@ -105,7 +105,7 @@ const pageOf = (url) => url.pathname.split('/').pop() || 'index.html';
 const leaveNote = (key) => { try { sessionStorage.setItem(key, '1'); } catch { /* the ordinary way still works */ } };
 export const takeNote = (key) => { try { const was = !!sessionStorage.getItem(key); sessionStorage.removeItem(key); return was; } catch { return false; } };
 const byDoor = takeNote('door'), steps = history.length;
-export const FADE = 450;          // milliseconds for one page to fade over the other
+export const FADE = 450;          // milliseconds for the dark to close, when the other page is not ready
 /** Go to the other page. `onBack` puts this one right again if it was only covered.
     `walk` hands over a walk in progress ({ pace, amp, phase }), so the feet do not stop between the pages. */
 export function go(href, onBack, walk) {
@@ -122,16 +122,17 @@ export function go(href, onBack, walk) {
   }
   back = onBack;
   prepare(href);
-  over = spare; spare = null;
-  shownAt = performance.now();
+  over = spare; spare = peek = null;
   over.classList.remove('waiting'); over.inert = false;
   if (loaded) over.contentWindow.focus(); else over.addEventListener('load', () => over?.contentWindow.focus());
   raise?.(walk); raise = null;
   home = location.href; title = document.title; document.title = 'The art hallway | ' + title;
   history.pushState({ over: true }, '', url.pathname);        // so the browser's back button comes back here
 }
-/** Load the other page out of sight, ready to be shown by `go`. */
-export function prepare(href) {
+/** Load the other page out of sight, ready to be shown by `go`. It takes its time, so that this page
+    keeps running smoothly, unless the visitor is `soon` at the door. */
+export function prepare(href, soon = false) {
+  hurry ||= soon;
   if (inside || over || spare || !covers()) return;
   loaded = false; raise = null;
   spare = document.createElement('iframe');
@@ -141,13 +142,18 @@ export function prepare(href) {
 }
 /** True once there is nothing left to wait for before calling `go`. */
 export const prepared = () => !spare || loaded;
-/** True when `go` can fade straight into the other page, with no dark in between. */
+/** True when `go` can show the other page at once, with no dark in between. */
 export const seamless = () => !!spare && loaded;
-window.overLoaded = () => { loaded = true; return over ? null : new Promise((ok) => { raise = ok; }); };
+/** The other page as it looks through the door from here: returns its canvas, or nothing if it is not ready. */
+export const glimpse = (view) => (spare && loaded && peek ? peek(view) : null);
+window.inNoHurry = () => !hurry;
+window.overLoaded = (look) => { loaded = true; peek = look; return over ? null : new Promise((ok) => { raise = ok; }); };
 /** On the page out of sight: resolves when it is shown, with the walk to carry on. Everywhere else, at once. */
-export const curtain = () => (inside ? parent.overLoaded?.() : null);
+export const curtain = (look) => (inside ? parent.overLoaded?.(look) : null);
 /** Lets the page underneath draw a frame, so building this one out of sight never holds it up. */
-export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, 12)) : null);
+export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, parent.inNoHurry?.() ? 40 : 12)) : null);
+/** On the page out of sight: someone is on the way here. */
+export const isAwaited = () => inside && !parent.inNoHurry?.();
 /** Fetch the other page's files while the visitor looks around, so the door opens without a wait. */
 export async function fetchAhead(href, pictures = []) {
   if (navigator.connection?.saveData) return;
@@ -157,13 +163,14 @@ export async function fetchAhead(href, pictures = []) {
   pictures.forEach((src) => get(src));
 }
 /** True while the other page covers this one completely: nothing here needs drawing. */
-export const isCovered = () => !!over && performance.now() - shownAt > FADE + 100;
+export const isCovered = () => !!over;
 /** True on a page that is open on top of the other one. */
 export const isInside = inside;
 window.closeOver = (hash = '') => {
   if (!over) return;
+  hurry = false;
   const old = over; over = null;                                // it fades away over the page below
-  old.inert = true; old.classList.add('gone'); setTimeout(() => old.remove(), FADE + 50);
+  old.inert = true; old.classList.add('gone'); setTimeout(() => old.remove(), 500);
   if (history.state?.over) history.replaceState(null, '', home);
   document.title = title; window.focus();
   back?.(); back = null;

@@ -19,7 +19,7 @@ import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js'
 import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
-import { ask, breathe, curtain, go, isCovered, isInside } from './turn.js';
+import { ask, breathe, curtain, go, isCovered, isAwaited, isInside } from './turn.js';
 import { makeGait } from './gait.js';
 
 const root = document.documentElement;
@@ -252,7 +252,7 @@ async function startHall() {
     scene.add(g);
     return g;
   }
-  endWall(WALL_A, false);
+  const behindUs = endWall(WALL_A, false);
   const far = endWall(WALL_B, true);
   const farDoor = far.children.find((c) => c.userData.door);
   // the projector room's lamplight spills back in through the door
@@ -495,7 +495,8 @@ async function startHall() {
   }
 
   const ARRIVE = 1.4;                        // metres from the door to where the visitor comes to rest
-  let arrive = null;                         // { pace, t }: walking in
+  let arrive = null;                         // { pace, t, from, far, fov }: walking in
+  let wide = 66;                             // the usual angle of view
   let target = TH_START - 0.1 * k1, th = TH_START + ARRIVE / RC;
   let mode = 'walk', focused = -1, glide = null;
   let pose = walkPose(th);
@@ -635,15 +636,49 @@ async function startHall() {
     onLevel(q) { motesOn = q < 2; moon?.motes.forEach((m) => { m.motes.visible = motesOn; }); },
     onResize(w, h, px) {
       camera.aspect = w / h;
-      camera.fov = w < h ? 84 : 66;
+      camera.fov = wide = w < h ? 84 : 66;
       camera.updateProjectionMatrix();
       dusts.forEach(({ motes }) => { motes.material.uniforms.uPx.value = px / 2 / Math.tan(MathUtils.degToRad(camera.fov / 2)); });
     },
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
   finish.start(hall.clientWidth, hall.clientHeight);
-  loads.push(finish.compile());       // the cat's own shaders follow when she has arrived
-  loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return finish.compile(); }));
+  const shaders = () => (isInside ? finish.compileInTurn(breathe, () => (isAwaited() ? 4 : 1)) : finish.compile());
+  const inTurn = shaders(); loads.push(inTurn);       // the cat's own shaders follow when she has arrived
+  loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return inTurn; }).then(shaders));
+
+  // what moves by itself
+  function alive(now) {
+    dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
+    if (!reduce) { cat?.step(now); plant?.step(now); }
+  }
+
+  // Seen from the room of screens, through its door. The two doors are one and the same place, so what
+  // that visitor sees through the opening is drawn from where they stand. In `at` and `dir`, x is to the
+  // right of the middle of the door, y up from the floor and z in through the door, which is as deep as SILL.
+  const SILL = 0.5;
+  const ahead = new Vector3(Math.sin(WALL_A), 0, -Math.cos(WALL_A)), right = new Vector3(Math.cos(WALL_A), 0, Math.sin(WALL_A));
+  const turned = (v, out) => out.copy(ahead).multiplyScalar(v.z).addScaledVector(right, v.x).setY(v.y);
+  const placed = (v, out) => turned(v, out).addScaledVector(ahead, -SILL).addScaledVector(right, RC);
+  const aim = new Vector3();
+  function lookIn({ at, dir, up, fov, aspect, part, now }) {
+    behindUs.visible = false;
+    camera.fov = fov; camera.aspect = aspect; camera.updateProjectionMatrix();
+    placed(at, camera.position); turned(dir, aim).add(camera.position); turned(up, camera.up);
+    camera.lookAt(aim); camera.up.set(0, 1, 0);
+    alive(now); serve(WALL_A);
+    finish.glimpse(part); finish.render(now); finish.pause();
+    return canvas;
+  }
+  // through it: the same place and view, in this passage's own terms
+  function stepIn({ pace, at, dir, fov }) {
+    placed(at, aim);
+    const th = Math.atan2(aim.z, aim.x), r = Math.hypot(aim.x, aim.z);
+    turned(dir, aim);
+    const on = aim.x * Math.sin(th) - aim.z * Math.cos(th), out = aim.x * Math.cos(th) + aim.z * Math.sin(th);
+    finish.glimpse(null); camera.aspect = hall.clientWidth / hall.clientHeight; camera.updateProjectionMatrix();
+    return { pace, t: 0, fov, far: (th - TH_START) * RC, from: { r, y: at.y, yaw: Math.atan2(out, on), pitch: aim.y / Math.hypot(on, out) } };
+  }
 
   let last = performance.now();
   function frame(now) {
@@ -662,22 +697,26 @@ async function startHall() {
         };
         if (t === 1) glide = null;
       } else if (mode === 'walk') {
-        // the first steps carry on from the walk to the door and come to rest; then the feet follow the hand
-        if (arrive && target !== TH_START) arrive = null;
-        if (arrive && !reduce) {
-          arrive.t = Math.min(1, arrive.t + (dt * arrive.pace) / (2 * ARRIVE));
-          th = TH_START + (ARRIVE / RC) * (1 - arrive.t) ** 2;
-          if (arrive.t === 1) arrive = null;
-        } else th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
+        th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
         pose = walkPose(th);
+        if (arrive) {
+          // the first steps carry on from the walk to the door and come to rest, while the eyes come
+          // round to the way ahead. Walking on meanwhile simply adds to it
+          const { from: a, far } = arrive, t = arrive.t = reduce ? 1 : Math.min(1, arrive.t + (dt * arrive.pace) / (2 * far)), e = MathUtils.smootherstep(t, 0, 0.8);
+          pose.th += (far / RC) * (1 - t) ** 2;
+          for (const k of ['r', 'y', 'yaw', 'pitch']) pose[k] = MathUtils.lerp(a[k], pose[k], e);
+          if (arrive.fov) { camera.fov = MathUtils.lerp(arrive.fov, wide, e); camera.updateProjectionMatrix(); }
+          if (t === 1) arrive = null;
+        }
       }
+      if (!arrive && camera.fov !== wide) { camera.fov += MathUtils.clamp(wide - camera.fov, -40 * dt, 40 * dt); camera.updateProjectionMatrix(); }
+      behindUs.visible = !arrive?.fov;
       gait.step((pose.th - from) * pose.r, dt, { still: mode === 'focus' });    // steady in front of a picture
       if (!drag) {
         const k = 1 - Math.exp(-dt / 0.45);
         drift.x += (mouse.x - drift.x) * k; drift.y += (mouse.y - drift.y) * k;
       }
-      dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
-      if (!reduce) { cat?.step(now); plant?.step(now); }
+      alive(now);
       apply(pose);
       serve(pose.th);
       nearUI();
@@ -702,8 +741,9 @@ async function startHall() {
     finish.render(performance.now()); finish.pause();
     hall.classList.add('lit');
   }
-  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(firstPicture).then(curtain).then((walk) => {
-    target = TH_START; arrive = { pace: walk?.pace || 1.2, t: 0 };
+  Promise.race([Promise.all(loads), new Promise((r) => { if (!isInside) setTimeout(r, 4000); })]).then(firstPicture).then(() => curtain(lookIn)).then((walk) => {
+    target = th = TH_START;
+    arrive = walk?.at ? stepIn(walk) : { pace: 1.2, t: 0, far: ARRIVE, from: walkPose(TH_START) };
     gait.follow(walk);
     requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); ask(); });
   });
