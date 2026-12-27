@@ -217,6 +217,33 @@
  ],
  "artworks": [
   {
+   "id": "sprigatito",
+   "src": "img/art-sprigatito.webp",
+   "w": 1200,
+   "h": 658,
+   "title": "Sprigatito with flowers",
+   "stage": "Finished · line art",
+   "alt": "Line drawing of a fluffy grass-cat Pokémon with a flower behind its ear, shouting \"rawr!\" among falling petals, beside a bowl of cat food and a bag marked \"cat food\"."
+  },
+  {
+   "id": "rifle",
+   "src": "img/art-rifle.webp",
+   "w": 1400,
+   "h": 231,
+   "title": "Bolt-action rifle study",
+   "stage": "Finished · line art",
+   "alt": "Side-on line drawing of a long bolt-action rifle with a wooden stock, black trigger guard and barrel bands."
+  },
+  {
+   "id": "roblox-commission",
+   "src": "img/art-commission-roblox.webp",
+   "w": 917,
+   "h": 920,
+   "title": "Roblox avatar commission",
+   "stage": "Commission · flat colour",
+   "alt": "Head of a character with short black hair and large yellow eyes, wearing a grey fur hat with a red star badge in a gold wreath."
+  },
+  {
    "id": "butterfly",
    "src": "img/art-butterfly.webp",
    "w": 952,
