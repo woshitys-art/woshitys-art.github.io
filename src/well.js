@@ -1629,8 +1629,8 @@ function startWell() {
       if (pShown > 0.98 && roomReady && finish.level === 0 && !flying && !bookFly && !override && !drag && !tapeFly) {
         quiet ||= performance.now();
         const still = performance.now() - quiet;
-        if (still > 1500) readyLibrary();
-        if (still > 2200) prepare('art.html');
+        if (still > 700) readyLibrary();
+        if (still > 1300) prepare('art.html');
       }
       if (!fetched && pShown > 0.98) { fetched = true; keepsakesAhead(); setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
     } else finish.pause();

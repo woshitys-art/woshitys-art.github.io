@@ -84,6 +84,7 @@ async function startHall() {
   const small = Math.min(innerWidth, innerHeight) < 600;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TEX = small ? 256 : 512;
+  await breathe();
   const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
   renderer.debug.checkShaderErrors = false;       // asking after each one makes the page wait for it
   renderer.outputColorSpace = SRGBColorSpace;

@@ -139,7 +139,6 @@ function build() {
     t.addEventListener('click', () => { setShelf(sh.id); select(0); });
     dlg.querySelector('.lib-tabs').append(t);
   });
-  fillShelf();
 
   dlg.querySelector('.lib-close').addEventListener('click', () => dlg.close());
   dlg.querySelector('.lib-back').addEventListener('click', back);
@@ -657,7 +656,7 @@ export async function readyLibrary() {
   while (!painting.next().done) await pause();
   paintBehind(); await pause();
   if (dlg) return;             // a book was opened meanwhile
-  build();
+  build(); await pause();
   setShelf(shelfId);
 }
 export function openBook(id, { closed } = {}) {
