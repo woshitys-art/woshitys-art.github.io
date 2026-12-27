@@ -17,7 +17,8 @@ function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } 
 
 // the other page, open on top of this one (see `go`), and whether this page is the one on top
 let over = null, back = null;
-const inside = window !== parent && typeof parent.closeOver === 'function';
+// (shown inside someone else's page, asking about the parent is refused with an error)
+const inside = (() => { try { return window !== parent && typeof parent.closeOver === 'function'; } catch { return false; } })();
 let ours = false;                 // this page is full screen because of us
 async function turn() {
   try {
