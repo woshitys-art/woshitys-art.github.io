@@ -1,9 +1,16 @@
 // The finish every 3D room shares: ACES tone mapping, a light bloom, a soft vignette and
 // fine film grain, plus a quality level that steps down when frames stay slow.
 import './lean.js';
-import { HalfFloatType, MathUtils, Mesh, MeshBasicMaterial, NoBlending, PlaneGeometry, Scene, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+import { HalfFloatType, MathUtils, Mesh, MeshBasicMaterial, NoBlending, PlaneGeometry, Scene, ShaderChunk, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three-addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
+
+// Seen exactly edge on, a surface with a fine relief can divide nothing by nothing. That is one
+// broken pixel, and the glow then spreads it over the whole picture as a white flash.
+ShaderChunk.bumpmap_pars_fragment = ShaderChunk.bumpmap_pars_fragment
+  .replace('return normalize( abs( fDet ) * surf_norm - vGrad );', `vec3 bent = abs( fDet ) * surf_norm - vGrad;
+		return dot( bent, bent ) > 1e-20 ? normalize( bent ) : surf_norm;`);
+ShaderChunk.opaque_fragment = 'if ( ! ( dot( outgoingLight, vec3( 1.0 ) ) < 1000.0 ) ) outgoingLight = vec3( 0.0 );\n' + ShaderChunk.opaque_fragment;
 
 // Bloom touches only what is brighter than a lit page (lens, LEDs, a highlighted slide).
 // The alpha channel says what to tone map: the room writes 1; pictures write 0 and keep

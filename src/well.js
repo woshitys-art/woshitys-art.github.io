@@ -756,21 +756,21 @@ function startWell() {
       // turn the cover (+x) to face the visitor
       quat: eye.quat.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
     };
-    bookFly = { m, from, to, t0: performance.now() + 620, dur: 760, back: false };
+    bookFly = { m, from, to, t0: performance.now() + eye.dur - 300, dur: 900, back: false };    // taken as you arrive
   }
   // walk up to the shelf, to the chosen book if there is one; the library is made ready on the way
   function walkToShelf(m, then) {
     const x = m ? MathUtils.clamp(m.userData.slot.x, -0.5, 0.5) : 0, y = m ? m.userData.slot.y : 1.25;
     const pos = shelf.localToWorld(new Vector3(x * 0.8, 0, 1.75)).setY(LAND_Y - 0.12), at = shelf.localToWorld(new Vector3(x, y, 0));
     const quat = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(pos, at, new Vector3(0, 1, 0)));
-    walk({ pos, dir: at.sub(pos).normalize() }, 1250, { then, shelf: true });
+    const dur = walk({ pos, dir: at.sub(pos).normalize() }, PACE, { then, shelf: true });
     pill.classList.remove('on'); hover = null; canvas.style.cursor = '';
     setTimeout(readyLibrary, 0);
-    return { pos, quat };
+    return { pos, quat, dur };
   }
   function fromShelf() {
     const to = pose(1, { pos: new Vector3(), dir: new Vector3() });
-    walk(to, 1000, { then: () => { override = null; } });
+    walk(to, PACE * 1.5, { then: () => { override = null; } });
   }
   function stepBook(now) {
     bookMeshes.forEach((m) => {
@@ -1023,21 +1023,36 @@ function startWell() {
     d.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
   }
   let pTarget = 0, pShown = -1, speed = 0;
+  const PACE = 1.2;                        // metres a second: calm, one foot after the other
+  const LONGEST = 5500, CALM = 1.7;        // milliseconds for the longest walk; steps a second
   // A walk across the room: { from, to, k, dur, until, then }. If `until` says that what waits at the
   // end is not ready, the last steps slow down. The view stays at the end until something else is set.
   let override = null, near = 0;           // near: how far the visitor has come up to the shelf
   const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
-  function walk(to, dur, { then, until, shelf } = {}) { override = { from: here(), to, k: 0, dur, then, until, shelf }; }
+  function walk(to, pace, { then, until, shelf } = {}) {
+    const from = here(), far = from.pos.distanceTo(to.pos);
+    const dur = MathUtils.clamp((far / pace / (1 - START)) * 1000, 1200, LONGEST);
+    // a longer way takes longer steps, not quicker ones
+    const stride = Math.max(0.75, far / (dur / 1000) / (1 - START) / CALM);
+    override = { from, to, k: 0, dur, stride, then, until, shelf };
+    return dur;
+  }
+  // how far along the way at time k: sets off, keeps one even pace, comes to a stop
+  const START = 0.2;                       // the share of the time spent setting off, and again stopping
+  function stroll(k) {
+    if (k > 0.5) return 1 - stroll(1 - k);
+    return k < START ? (k * k) / (2 * START * (1 - START)) : (k - START / 2) / (1 - START);
+  }
   function stepWalk(ms) {
-    const o = override, before = easeInOut(o.k);
+    const o = override, before = stroll(o.k);
     if (o.k < 1) {
       const pace = !o.until || o.until() ? 1 : MathUtils.clamp((0.93 - o.k) / 0.35, 0.02, 1);
       o.k = Math.min(1, o.k + (Math.min(ms, 100) / o.dur) * pace);
     }
-    const e = easeInOut(o.k);
+    const e = stroll(o.k);
     cur.pos.lerpVectors(o.from.pos, o.to.pos, e);
-    gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { most: Math.min(1, (1 - o.k) * 5) });
-    cur.dir.lerpVectors(o.from.dir, o.to.dir, Math.min(1, e * 1.5)).normalize();
+    gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { stride: o.stride, most: Math.min(1, (1 - o.k) * 5) });
+    cur.dir.lerpVectors(o.from.dir, o.to.dir, MathUtils.smootherstep(o.k, 0, 0.6)).normalize();
     cur.roll = 0;
     if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
   }
@@ -1395,7 +1410,7 @@ function startWell() {
     const start = here(), target = door.position.clone().setY(LAND_Y), late = performance.now() + 9000;
     const dir = target.clone().sub(start.pos).normalize();
     const ready = () => prepared() || performance.now() > late;
-    walk({ pos: start.pos.clone().lerp(target, 0.93), dir }, 1500, { until: ready, then: () => {
+    walk({ pos: start.pos.clone().lerp(target, 0.93), dir }, PACE, { until: ready, then: () => {
       stage.classList.add('leaving');
       setTimeout(() => go('art.html', roomAgain), 420);
     } });
