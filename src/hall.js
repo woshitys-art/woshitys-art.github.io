@@ -20,6 +20,7 @@ import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope 
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
 import { ask, breathe, curtain, go, isCovered } from './turn.js';
+import { makeGait } from './gait.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -473,6 +474,7 @@ async function startHall() {
       : { th: s.th, r: RI + d, yaw: -Math.PI / 2, y: PY - 0.05, pitch: 0 };
   }
   const mouse = { x: 0, y: 0 }, drift = { x: 0, y: 0 }, side = new Vector3();
+  const gait = makeGait({ off: reduce });
   if (!reduce) addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
     mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = (e.clientY / innerHeight) * 2 - 1;
@@ -487,7 +489,9 @@ async function startHall() {
     side.set(-dir.z, 0, dir.x);
     camera.position.copy(pos).addScaledVector(side, drift.x * 0.12);
     camera.position.y -= drift.y * 0.05;
+    gait.shift(camera, side);
     camera.lookAt(pos.x + dir.x * 5, pos.y + (dir.y + p.pitch) * 5, pos.z + dir.z * 5);
+    gait.tilt(camera);
   }
 
   let target = TH_START - 0.1 * k1, th = TH_START + 0.12 * k1;
@@ -642,6 +646,7 @@ async function startHall() {
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!document.hidden && !isCovered() && scrollY < innerHeight) {
+      const from = pose.th;
       if (glide) {
         const t = reduce ? 1 : Math.min(1, (now - glide.t0) / glide.dur);
         const e4 = 1 - Math.pow(1 - t, 4), e2 = 1 - Math.pow(1 - t, 2), e3 = 1 - Math.pow(1 - t, 3);
@@ -657,6 +662,7 @@ async function startHall() {
         th = reduce ? target : th + (target - th) * (1 - Math.exp(-dt / 0.55));
         pose = walkPose(th);
       }
+      gait.step((pose.th - from) * pose.r, dt, { still: mode === 'focus' });    // steady in front of a picture
       if (!drag) {
         const k = 1 - Math.exp(-dt / 0.45);
         drift.x += (mouse.x - drift.x) * k; drift.y += (mouse.y - drift.y) * k;

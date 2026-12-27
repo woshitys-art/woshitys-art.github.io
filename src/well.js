@@ -28,6 +28,7 @@ import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
 import { ask, fetchAhead, go, isCovered, prepare, prepared, sideways, takeNote, turnFirst } from './turn.js';
+import { makeGait } from './gait.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -1030,19 +1031,21 @@ function startWell() {
   const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
   function walk(to, dur, { then, until, shelf } = {}) { override = { from: here(), to, k: 0, dur, then, until, shelf }; }
   function stepWalk(ms) {
-    const o = override;
+    const o = override, before = easeInOut(o.k);
     if (o.k < 1) {
       const pace = !o.until || o.until() ? 1 : MathUtils.clamp((0.93 - o.k) / 0.35, 0.02, 1);
       o.k = Math.min(1, o.k + (Math.min(ms, 100) / o.dur) * pace);
     }
     const e = easeInOut(o.k);
-    cur.pos.lerpVectors(o.from.pos, o.to.pos, e); cur.pos.y += bob(o.k, 3, 0.035);
+    cur.pos.lerpVectors(o.from.pos, o.to.pos, e);
+    gait.step(o.from.pos.distanceTo(o.to.pos) * (e - before), ms / 1000, { most: Math.min(1, (1 - o.k) * 5) });
     cur.dir.lerpVectors(o.from.dir, o.to.dir, Math.min(1, e * 1.5)).normalize();
     cur.roll = 0;
     if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
   }
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
+  const gait = makeGait({ off: reduce });
 
   // after landing the camera drifts a few centimetres with the mouse, always looking at the
   // same place on the far wall; it holds still while something is being dragged or opened
@@ -1062,10 +1065,12 @@ function startWell() {
     side.set(-cur.dir.z, 0, cur.dir.x).normalize();
     camera.position.copy(cur.pos).addScaledVector(side, drift.x * 0.16);
     camera.position.y -= drift.y * 0.07;
+    gait.shift(camera, side);
     look.copy(cur.pos).addScaledVector(cur.dir, 7);
     camera.lookAt(look);
     rollQ.setFromAxisAngle(fwd, cur.roll);
     camera.quaternion.multiply(rollQ);
+    gait.tilt(camera);
   }
 
   // the fall plays by itself once started: a click on the button, the scene, a key,
@@ -1428,6 +1433,7 @@ function startWell() {
       if (override) {
         stepWalk(dtp * 1000);
       } else {
+        gait.step(0, dtp);
         pose(pShown, tmp);
         cur.pos.copy(tmp.pos); cur.dir.copy(tmp.dir); cur.roll = tmp.roll;
         if (edge > 0 && pShown < 0.2) lookIn(pShown);
