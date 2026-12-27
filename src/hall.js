@@ -14,7 +14,8 @@ import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { CAT, findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
-import { makeBench, makeCat, makeEasel, makeStatue } from './props.js';
+import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js';
+import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
 import { ask, go, isCovered } from './turn.js';
@@ -277,7 +278,10 @@ function startHall() {
     const a = p.art >= 0 ? artworks[p.art] : null;
     const { w, h } = sizeOf(a);
     const g = new Group();
-    const r = p.wall === 'outer' ? RO - 0.02 : RI + 0.02;
+    // the wall curves towards us on the right, and its chair rail stands out: a tall work is hung
+    // far enough forward that the rail passes behind it, never through the picture
+    const edge = w / 2 + 0.1, forward = p.wall === 'outer' && PY - h / 2 - 0.27 < DADO + 0.05 ? 0.045 + (edge * edge) / (2 * RO) : 0;
+    const r = p.wall === 'outer' ? RO - 0.02 - forward : RI + 0.02;
     g.position.set(Math.cos(p.th) * r, 0, Math.sin(p.th) * r);
     if (p.wall === 'outer') g.lookAt(0, 0, 0); else g.lookAt(g.position.x * 2, 0, g.position.z * 2);
     const part = (geo, mat, x, y, z, shadow = false) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; g.add(m); return m; };
@@ -314,7 +318,7 @@ function startHall() {
     motes.material.uniforms.uGain.value = 1.5;
     scene.add(motes);
     dusts.push({ cone, motes });
-    hung.push({ p, w, h, map, ly, g, face, motes, from, to, a });
+    hung.push({ p, w, h, forward, map, ly, g, face, motes, from, to, a });
     stops.push({ th: p.th, wall: p.wall, title: a ? a.title : 'An empty frame: commissions are open', art: p.art });
   });
 
@@ -335,7 +339,26 @@ function startHall() {
     const s = makeStatue('Bastet'), at = (inner[0].th + inner[1].th) / 2;
     stand(s, at, RI + 0.36, 0.8); s.lookAt(s.position.x * 2, 0, s.position.z * 2);
   }
-  bays.forEach((at, i) => { if (i % 2) return; const b = makeBench(); stand(b, at, RO - 0.5, 2.3, 0.95); b.lookAt(0, 0, 0); });
+  bays.forEach((at, i) => { if (i % 2) return; const b = makeBench(); stand(b, at, RO - 0.5, 2.3, 0.95); b.lookAt(0, 0, 0);
+    if (i) return;
+    const left = makeBelongings(); left.position.set(-0.3, 0.485, 0); b.add(left);
+  });
+  // a plant past the far end of the bench, kept below the sill
+  let plant = null;
+  if (bays.length) { plant = makePalm(9); plant.group.scale.setScalar(0.56); plant.group.add(ground(0.9)); stand(plant.group, bays[0] - 1.38 / RO, RO - 0.42); }
+  // low ropes before the first two works on the right
+  hung.filter((o) => o.p.wall === 'outer' && o.a).slice(0, 2).forEach((o) => { const r = makeRope(o.w + 0.35); stand(r, o.p.th, RO - 0.85); r.lookAt(0, 0, 0); });
+  // a raised brass number beside each work, set flush to the curve of the wall
+  hung.forEach((o) => {
+    if (!o.a) return;
+    const out = o.p.wall === 'outer', x = o.w / 2 + 0.34, bend = out ? -1 / RO : 1 / RI, m = makeNumber(o.p.art + 1);
+    m.position.set(x, Math.max(PY - o.h / 2 + 0.06, DADO + 0.24), (-x * x * bend) / 2 + (out ? -0.012 - o.forward : -0.014)); m.rotation.y = x * bend; o.g.add(m);
+  });
+  {
+    const b = makeBrochures(), at = along(LAST + 0.44), eye = along(LAST + 0.05);
+    stand(b, at, RC - 1.3); b.lookAt(Math.cos(eye) * RC, 0, Math.sin(eye) * RC);
+  }
+  scene.add(makeInlay(RI, RO, WALL_B, span, inner.map((p) => [p.th, RI + 0.38])));
   {
     const e = makeEasel(), at = along(LAST + 0.33);
     stand(e, at, RO - 1.0, 1.7);
@@ -542,7 +565,7 @@ function startHall() {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const h = ray.intersectObjects([...pickables, farDoor, ...toys], false)[0];
+    const h = ray.intersectObjects([...pickables, farDoor, ...toys.filter((t) => t.parent.visible)], false)[0];
     return h && h.distance < 14 ? h.object : null;
   }
 
@@ -628,7 +651,7 @@ function startHall() {
         drift.x += (mouse.x - drift.x) * k; drift.y += (mouse.y - drift.y) * k;
       }
       dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
-      if (cat && !reduce) cat.step(now);
+      if (!reduce) { cat?.step(now); plant?.step(now); }
       apply(pose);
       serve(pose.th);
       nearUI();

@@ -19,6 +19,7 @@ import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
 import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } from './props.js';
+import { makeBookend, makeCable, makeCans, makeConduit, makeLamp, makeMap, makePolaroids, makeRolls, makeSocket, makeStool } from './clutter.js';
 import './boot.js';
 import { projects, books } from './data.js';
 import { makeClock } from './clock.js';
@@ -587,6 +588,7 @@ function startWell() {
   nameplate('Experiences', levels[3] - 0.062);
   nameplate('Projects', levels[1] - 0.062);
   const LEAN = [0.012, 0.05, 0.044, -0.01, -0.012, 0.035, 0.04, 0.01];
+  const clutter = [];             // [thing, x, y, z] on the shelf, put in place further down
   let pile = null;                // the top of the flat stack, when there is one
   const PER_ROW = Math.ceil(books.length / 2);
   const ROW_W = SHW - 0.07;
@@ -597,12 +599,13 @@ function startWell() {
     });
     // as books are added the shelf makes room: first the pile lying flat goes, then books get slimmer
     const need = mine.reduce((s, b) => s + b.t + 0.012, 0);
-    const stack = r === 1 && need < ROW_W - 0.47 ? 0.47 : 0;
+    const stack = r === 1 && need < ROW_W - 0.54 ? 0.54 : 0;
+    const lampRoom = r === 0 && need < ROW_W - 0.36 ? 0.36 : 0;
     if (need > ROW_W - 0.06) {
       const k = (ROW_W - 0.06 - mine.length * 0.005) / mine.reduce((s, b) => s + b.t, 0);
       mine.forEach((b) => { b.t *= k; b.lean = 0.012; });
     }
-    const end = standRow(row, [...mine, ...fillerRun(30, mine.at(-1)?.lean ?? 0.02)], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack, (it, pos, rot) => {
+    const end = standRow(row, [...mine, ...fillerRun(30, mine.at(-1)?.lean ?? 0.02)], -SHW / 2 + 0.035, SHW / 2 - 0.035 - stack - lampRoom, (it, pos, rot) => {
       if (!it.b) { bakeAt(it, pos, rot); return; }
       const skin = { bumpMap: hide, bumpScale: 0.7, roughnessMap: hide, roughness: 0.95 };
       const spine = new MeshStandardMaterial({ map: spineTex(it.b), ...skin });
@@ -613,9 +616,11 @@ function startWell() {
       m.userData = { book: it.b.id, slot: pos.clone(), rot: rot.clone(), pop: 0 };
       shelf.add(m); bookMeshes.push(m);
     });
+    if (lampRoom) clutter.push([makeBookend(), end + 0.01, levels[row] + 0.021, 0.03], [makeLamp(), Math.max(end + 0.17, SHW / 2 - 0.2), levels[row] + 0.021, 0.02]);
     if (stack) {
+      clutter.push([makeBookend(), end + 0.01, levels[row] + 0.021, 0.0]);
       let y = levels[row] + 0.021;
-      const x = Math.min(SHW / 2 - 0.26, end + 0.24);
+      const x = Math.min(SHW / 2 - 0.25, end + 0.3);
       for (let k = 0; k < 4; k++) {
         const b = fillerSpec(0); b.h = 0.36 + frnd() * 0.06;
         bakeAt(b, new Vector3(x + (frnd() - 0.5) * 0.03, y + b.t / 2, b.z), new Euler(0, (frnd() - 0.5) * 0.12, Math.PI / 2, 'YXZ'));
@@ -679,6 +684,25 @@ function startWell() {
   setDown(crates, 1.6, -3.1, -0.3, 0.95, 1.4);
   const palm = makePalm();
   setDown(palm.group, Math.cos(DOOR_ANGLE - 0.2) * (R - 0.75), Math.sin(DOOR_ANGLE - 0.2) * (R - 0.75), 0.6, 0.95, 0.9);
+  // ---------- the clutter of a room in use, along the edges and under the screens ----------
+  clutter.push([makeRolls(), -0.2, SHH + 0.031, 0.02]);
+  clutter.forEach(([o, x, y, z]) => { o.position.set(x, y, z); shelf.add(o); });
+  const onFloor = (o, x, z, turn) => { o.position.set(x, FLOOR, z); o.rotation.y = turn; scene.add(o); return o; };
+  const onWall = (o, a, y, off) => { o.position.set(Math.cos(a) * (R - off), FLOOR + y, Math.sin(a) * (R - off)); o.lookAt(0, FLOOR + y, 0); scene.add(o); return o; };
+  onFloor(makeCans(), -2.52, 0.3, 2.4);
+  onFloor(makeStool(), -3.2, -1.15, 0.4);
+  const SOCKET = MathUtils.degToRad(223.5), PIPE_Y = 0.94;
+  onWall(makeSocket(4.6), SOCKET, 0.36, 0.01);
+  const cable = makeCable({ in: [[-2.7, 1.85], [-3.35, 1.2], [-3.2, 0.5]], out: [[-3.45, -0.5], [-3.75, -1.7], [-4.2, -2.8], [-4.4, -3.8]] }, [-3.2, 0.0], [Math.cos(SOCKET) * R, 0.36, Math.sin(SOCKET) * R]);
+  cable.position.y = FLOOR; scene.add(cable);
+  const conduit = makeConduit(R - 0.03, SOCKET, MathUtils.degToRad(312)); conduit.position.y = FLOOR + PIPE_Y; scene.add(conduit);
+  onWall(makeMap('img/map-sea.webp', 0.42, 0.56), MathUtils.degToRad(228), 1.82, 0.015);
+  onWall(makeMap('img/map-world.webp', 0.72, 0.414), MathUtils.degToRad(234.3), 1.82, 0.02);
+  // instant photos: real ones, from the books, the trips first
+  const trip = (b) => (/vietnam|batam|asean|maritime|logistics/i.test(b.title) ? 0 : 1);
+  const polaroids = makePolaroids(books.filter((b) => b.photos?.length).sort((a, b) => trip(a) - trip(b)).slice(0, 5).map((b) => b.photos[0].src));
+  onWall(polaroids.group, MathUtils.degToRad(279.6), 0.6, 0.045);
+
   function stepLife(now) {
     const k = (now - spun) / 4200;
     if (k < 1.1) { globe.ball.rotation.y = globeHome + (reduce ? 0 : Math.PI * 6 * (1 - Math.pow(1 - Math.min(1, k), 3))); }
@@ -1120,6 +1144,7 @@ function startWell() {
     if (on !== landed) {
       landed = on;
       landing.classList.toggle('on', on);
+      if (on && !landing.dataset.seen) { landing.dataset.seen = '1'; polaroids.fill(); }
       if (on) guide.arrive(); else guide.leave();
       landing.setAttribute('aria-hidden', String(!on));
       landing.querySelectorAll('a,button').forEach((el) => (on ? el.removeAttribute('tabindex') : el.setAttribute('tabindex', '-1')));

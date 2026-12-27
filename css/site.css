@@ -441,7 +441,19 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   filter: brightness(calc(.34 + .72 * var(--lit, .5))); }
 .slot.prop img.mirror { bottom: auto; top: 100%; transform: translateX(-50%) translateZ(calc(var(--W) / 2)) scaleY(-1); opacity: .16;
   -webkit-mask-image: linear-gradient(0deg, #000, transparent 34%); mask-image: linear-gradient(0deg, #000, transparent 34%); }
-.slot.prop > .contact { width: 84%; margin-left: -42%; }
+.slot.prop > .contact { width: 92%; margin-left: -46%; height: 15px; margin-top: -4px; }
+/* the wood darkens softly under and round a keepsake, and the wall behind it a little */
+.slot.prop::before { content: ""; position: absolute; left: -9%; right: -9%; top: calc(100% - 26px); height: 62px; pointer-events: none; transform: translateZ(calc(var(--W) / 2 - 4px));
+  background: radial-gradient(50% 50% at 50% 46%, rgba(0, 0, 0, .74), rgba(0, 0, 0, .34) 52%, transparent); }
+
+/* the second row, out of the lamp's reach */
+.behind { position: absolute; left: 0; width: 520%; bottom: calc(22% + 6px); height: calc(var(--H) * .8); background: 0 100% / auto 100% repeat-x; opacity: .62; pointer-events: none; transition: transform .7s var(--ease);
+  -webkit-mask-image: linear-gradient(transparent, #000 40%, rgba(0, 0, 0, .55)); mask-image: linear-gradient(transparent, #000 40%, rgba(0, 0, 0, .55)); }
+
+/* small brass holders along the front edge of the shelf */
+.lip { position: absolute; left: 50%; top: calc(100% + var(--lip, 59px)); transform: translateX(-50%); min-width: 30px; padding: 0 9px; height: 19px; line-height: 18px; border-radius: 2px; pointer-events: none; text-align: center; white-space: nowrap;
+  font-family: var(--display); font-weight: 600; font-size: 12.5px; letter-spacing: .09em; text-transform: uppercase; color: #2a1c0b;
+  background: linear-gradient(#c4a467, #8a6a38 55%, #6b5029); box-shadow: inset 0 0 0 1px rgba(40, 24, 8, .7), inset 0 0 0 2px rgba(255, 226, 170, .22), 0 2px 4px rgba(0, 0, 0, .7); filter: brightness(calc(.55 + .5 * var(--lit, .5))); transition: filter .7s var(--ease); }
 
 /* paper: a little tooth, a gutter shadow and a curl highlight while turning */
 .pg.paper, .pg.inside, .pg.end { background-color: #efe5d0; background-image: var(--paper), linear-gradient(rgba(255, 236, 200, .28), transparent 40%, rgba(90, 60, 28, .12)), linear-gradient(90deg, rgba(0,0,0,.05), transparent 12%, transparent 88%, rgba(0,0,0,.04)); }
@@ -597,6 +609,8 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .library[open] { grid-template-rows: auto auto 1fr auto; }
   .row-in { bottom: 8%; }
   .plank { bottom: calc(8% - 14px); height: 14px; }
+  .behind { bottom: 8%; }
+  .lib-row { --lip: 11px; }
   .lib-foot { flex-direction: row; align-items: center; padding: 4px var(--pad) 8px; }
   .lib-foot > div > * { flex: none; }
   .lib-act { min-height: 40px; }

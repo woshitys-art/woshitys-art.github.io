@@ -21,10 +21,10 @@ const mats = {
   stone: () => new MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.34, metalness: 0.15 }),
   hide: () => { const t = once('leather', () => leather(256)).surf; return new MeshStandardMaterial({ color: 0x4d2116, bumpMap: t, bumpScale: 0.8, roughness: 0.52 }); },
 };
-const mat = (k) => once(`m-${k}`, mats[k]);
+export const mat = (k) => once(`m-${k}`, mats[k]);
 
 /** Collects shapes by material, then bakes one mesh for each. */
-function kit() {
+export function kit() {
   const by = new Map();
   const add = (m, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
     const g = geo.index ? geo.toNonIndexed() : geo;
@@ -42,7 +42,7 @@ function kit() {
   };
   return { add, done };
 }
-const tube = (pts, r, seg = 40, sides = 8) => new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3(...p))), seg, r, sides);
+export const tube = (pts, r, seg = 40, sides = 8) => new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3(...p))), seg, r, sides);
 
 // ---------- the cat ----------
 const cats = once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); }).then((buf) => {
@@ -373,7 +373,7 @@ export function makeBench() {
   return k.done();
 }
 
-/** An easel with a primed canvas, a stool, and the jar of brushes: someone has just stepped away. */
+/** An easel with a blank linen canvas, a stool, and the jar of brushes. */
 export function makeEasel() {
   const k = kit(), oak = mat('oak'), g = new Group();
   const leg = (a, b, w = 0.022) => { const A = new Vector3(...a), B = new Vector3(...b), d = B.clone().sub(A), box = new BoxGeometry(w * 1.7, d.length(), w); const m = new Mesh(box); m.position.copy(A).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()); m.updateMatrix(); k.add(oak, box.applyMatrix4(m.matrix)); };
@@ -383,15 +383,15 @@ export function makeEasel() {
   const linen = new MeshStandardMaterial({ color: 0xb9ae98, roughness: 0.95 });
   k.add(linen, new BoxGeometry(0.72, 0.9, 0.028), 0, 1.185, 0.0, -0.13);
   g.add(k.done());
-  // only the first pencil lines and a few tried colours: the picture itself is still to come
-  const face = new Mesh(new PlaneGeometry(0.72, 0.9), new MeshStandardMaterial({ roughness: 0.95, color: new Color(1.5, 1.42, 1.3), map: canvasTex(410, 512, (c, w, h) => {
-    c.fillStyle = '#cfc5b0'; c.fillRect(0, 0, w, h);
-    const r = mulberry(6); for (let i = 0; i < 1400; i++) { c.fillStyle = `rgba(${r() > 0.5 ? '255,250,235' : '90,76,54'},${r() * 0.09})`; c.fillRect(r() * w, r() * h, r() > 0.5 ? 9 : 1, r() > 0.5 ? 1 : 9); }
-    const pencil = (fn, n = 3, a = 0.5) => { for (let i = 0; i < n; i++) { c.save(); c.translate((r() - 0.5) * 4, (r() - 0.5) * 4); c.strokeStyle = `rgba(58,48,42,${a * (0.5 + r() * 0.5)})`; c.lineWidth = 1.5; c.beginPath(); fn(); c.stroke(); c.restore(); } };
-    pencil(() => c.ellipse(205, 210, 92, 82, 0, 0, 7)); pencil(() => { c.moveTo(205, 110); c.quadraticCurveTo(216, 220, 205, 320); }, 2, 0.3); pencil(() => { c.moveTo(108, 218); c.quadraticCurveTo(205, 236, 302, 218); }, 2, 0.3);
-    pencil(() => { c.moveTo(128, 158); c.lineTo(122, 78); c.lineTo(182, 130); }); pencil(() => { c.moveTo(282, 158); c.lineTo(290, 78); c.lineTo(228, 130); });
-    pencil(() => c.ellipse(168, 215, 20, 13, 0.1, 0, 7), 2); pencil(() => c.ellipse(242, 215, 20, 13, -0.1, 0, 7), 2); pencil(() => { c.moveTo(140, 282); c.quadraticCurveTo(110, 380, 96, 470); c.moveTo(270, 282); c.quadraticCurveTo(312, 380, 322, 470); }, 3, 0.4);
-    [['#f2a33a', 338, 448], ['#355a92', 366, 440], ['#a63a32', 352, 472]].forEach(([col, x, y]) => { c.fillStyle = col; for (let i = 0; i < 16; i++) { c.globalAlpha = 0.35; c.beginPath(); c.ellipse(x + (r() - 0.5) * 14, y + (r() - 0.5) * 8, 9 + r() * 7, 4 + r() * 4, r(), 0, 7); c.fill(); } c.globalAlpha = 1; });
+  // bare primed linen: nothing drawn, so nothing here can be mistaken for the artist's work
+  const face = new Mesh(new PlaneGeometry(0.72, 0.9), new MeshStandardMaterial({ roughness: 0.95, color: new Color(1.3, 1.24, 1.14), map: canvasTex(256, 320, (c, w, h) => {
+    c.fillStyle = '#c4b99f'; c.fillRect(0, 0, w, h);
+    const r = mulberry(6);
+    // the weave: threads of uneven thickness, over and under
+    for (let y = 0; y < h; y += 2) { c.fillStyle = `rgba(74,58,36,${0.06 + r() * 0.13})`; c.fillRect(0, y, w, 1); }
+    for (let x = 0; x < w; x += 2) { c.fillStyle = `rgba(74,58,36,${0.05 + r() * 0.12})`; c.fillRect(x, 0, 1, h); }
+    for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(${r() > 0.5 ? '250,240,214' : '80,62,38'},${0.08 + r() * 0.14})`; const up = r() > 0.5; c.fillRect(r() * w, r() * h, up ? 1 : 6 + r() * 14, up ? 6 + r() * 14 : 1); }
+    const e = c.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.66); e.addColorStop(0, 'rgba(0,0,0,0)'); e.addColorStop(1, 'rgba(60,42,20,.28)'); c.fillStyle = e; c.fillRect(0, 0, w, h);
   }) }));
   face.position.set(0, 1.187, 0.0155); face.rotation.x = -0.13; face.receiveShadow = true; g.add(face);
   const s = kit();

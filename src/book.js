@@ -203,12 +203,39 @@ const KEEP = [
   ['belt', /taekwondo|karate|judo|belt/i, 0.27, 512 / 341], ['trophy', /place|competition|award|champion/i, 0.44, 415 / 512],
   ['globe', /asean|diplomacy|international/i, 0.62, 361 / 512], ['brushes', /portfolio|design|art\b/i, 0.46, 212 / 512],
 ];
+const LABEL = { cat: 'Bastet', hat: 'Vietnam', ship: 'Logistics', belt: 'Martial arts', trophy: 'Awards', globe: 'World', brushes: 'Portfolio' };
+const brassLabel = (text) => { const l = el('div', 'lip', text); l.setAttribute('aria-hidden', 'true'); return l; };
+
+// a second row of books standing in the dark behind the first
+let behindPic = '';
+const STACK1 = 512 / 257, STACK2 = 512 / 205;
+function behind() {
+  if (!behindPic) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), r = (n) => { const x = Math.sin(n * 127.1) * 43758.5; return x - Math.floor(x); };
+    c.width = 1024; c.height = 256; g.filter = 'blur(1.6px)';
+    for (let x = 0, i = 1; x < 1024; i++) {
+      const w = Math.min(1024 - x, 22 + r(i) * 26), h = 170 + r(i + 50) * 70, hue = [14, 28, 205, 150, 350][Math.floor(r(i + 90) * 5)];
+      if (r(i + 200) > 0.12) {
+        const l = g.createLinearGradient(x, 0, x + w, 0);
+        l.addColorStop(0, `hsl(${hue} 26% 4%)`); l.addColorStop(0.45, `hsl(${hue} 26% ${11 + r(i + 7) * 5}%)`); l.addColorStop(1, `hsl(${hue} 26% 4%)`);
+        g.fillStyle = l; g.fillRect(x + 1, 256 - h, w - 2, h);
+        g.fillStyle = 'rgba(190,150,86,.22)'; g.fillRect(x + 3, 256 - h + 16, w - 6, 2); g.fillRect(x + 3, 226, w - 6, 2);
+      }
+      x += w;
+    }
+    behindPic = `url(${c.toDataURL('image/webp', 0.8)})`;
+  }
+  const d = el('div', 'behind'); d.style.backgroundImage = behindPic; d.setAttribute('aria-hidden', 'true');
+  return d;
+}
+
 function keepsake(id, tall, ratio) {
   const s = el('div', 'slot prop');
   s.setAttribute('aria-hidden', 'true');
   s.dataset.w = tall * ratio;
   s.style.setProperty('--ph-k', tall);
   s.append(...['', 'mirror'].map((c) => { const i = el('img', c); i.src = `img/keep/${id}.webp`; i.alt = ''; i.draggable = false; return i; }), el('div', 'contact'));
+  if (LABEL[id]) s.append(brassLabel(LABEL[id]));
   return s;
 }
 
@@ -216,7 +243,7 @@ function keepsake(id, tall, ratio) {
 function fillShelf() {
   rail.replaceChildren();
   track.replaceChildren();
-  row.querySelector('.plank')?.remove();
+  row.querySelectorAll('.plank, .behind').forEach((e) => e.remove());
   const left = [...KEEP];
   if (books.length) track.append(keepsake('cat', 0.8, 269 / 512));
   books.forEach((b, i) => {
@@ -228,10 +255,14 @@ function fillShelf() {
     slot.setAttribute('role', 'option');
     slot.setAttribute('aria-label', `${b.title}, ${b.year}`);
     slot.append(...footing(b, i), box(b, i));
+    // the row runs A to Z: a brass holder on the shelf's edge marks each new letter
+    if (b.title[0] !== books[i - 1]?.title[0]) slot.append(brassLabel(b.title[0].toUpperCase()));
     slot.addEventListener('click', () => { if (moved) return; i === active ? openNow() : select(i); });
     track.append(slot);
     const k = left.findIndex(([, about]) => about.test(b.title));
     if (k >= 0) { const [id, , tall, ratio] = left.splice(k, 1)[0]; track.append(keepsake(id, tall, ratio)); }
+    // now and then a few books lie flat, which breaks up the row of upright spines
+    else if (i % 5 === 2) track.append(i % 2 ? keepsake('stack2', 0.23, STACK2) : keepsake('stack1', 0.31, STACK1));
   });
   // plain books either side so the row reads as a full shelf
   const filler = (k) => {
@@ -243,7 +274,7 @@ function fillShelf() {
     return f;
   };
   for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
-  row.prepend(el('div', 'plank'));
+  row.prepend(behind(), el('div', 'plank'));
   dlg.querySelectorAll('.lib-tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.shelf === shelfId));
 }
 
@@ -285,6 +316,7 @@ function layoutRow() {
     s.style.setProperty('--lit', (1 / (1 + Math.pow(Math.abs(d), 2.6))).toFixed(3));
     s.style.setProperty('--side', Math.max(-1, Math.min(1, d * 1.6)).toFixed(3));
   });
+  row.querySelector('.behind').style.transform = `translateX(${-cx * 0.35 - 40}px)`;
   track.style.transform = `translateX(${row.clientWidth / 2 - cx}px)`;
   // the title rail keeps the chosen title in the middle
   const t = rail.children[active];

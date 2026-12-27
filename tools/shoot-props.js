@@ -1,6 +1,22 @@
 // Built only for tools/shoot-props.html: one warm lamp from above, as in the library.
-import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
+import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
 import * as P from '../src/props.js';
+
+// a few plain books lying flat, spines to the front
+function makeStack(covers) {
+  const k = P.kit(), page = new MeshStandardMaterial({ color: 0xb9a985, roughness: 0.95 }), gilt = new MeshStandardMaterial({ color: 0xb08a48, roughness: 0.4, metalness: 0.8 });
+  let y = 0;
+  covers.forEach(([color, w, t, x, turn]) => {
+    const skin = new MeshStandardMaterial({ color, roughness: 0.75 }), put = (m, g, px, py, pz) => k.add(m, g.translate(px, py, pz).rotateY(turn), x, y, 0);
+    put(page, new RoundedBoxGeometry(w - 0.012, t - 0.01, 0.17, 1, 0.002), 0, t / 2, -0.006);
+    for (const h of [0.0025, t - 0.0025]) put(skin, new RoundedBoxGeometry(w, 0.005, 0.18, 2, 0.002), 0, h, 0);
+    put(skin, new RoundedBoxGeometry(w, t, 0.016, 4, 0.007), 0, t / 2, 0.088);
+    for (const s of [-0.38, -0.33, 0.33, 0.38]) put(gilt, new RoundedBoxGeometry(0.002, t * 0.94, 0.001, 1, 0.0004), s * w, t / 2, 0.0965);
+    y += t;
+  });
+  return k.done();
+}
 export async function shoot(into) {
   const cat = P.makeCat({ pose: 'sitting', tail: 'wrapped' }); await cat.ready; cat.group.rotation.y = 0.35;
   const globe = P.makeGlobe(); globe.group.rotation.y = -0.25; await new Promise((r) => setTimeout(r, 600));
@@ -8,7 +24,9 @@ export async function shoot(into) {
   const ship = P.makeShip(); ship.rotation.y = -0.42;
   const belt = P.makeBelt(); belt.rotation.y = -0.45;
   const trophy = P.makeTrophy(); trophy.rotation.y = 0.35;
-  const things = { cat: cat.group, globe: globe.group, hat, ship, belt, trophy, brushes: P.makeBrushes() };
+  const things = { cat: cat.group, globe: globe.group, hat, ship, belt, trophy, brushes: P.makeBrushes(),
+    stack1: makeStack([[0x3a1c18, 0.27, 0.046, 0, 0.03], [0x1c2f33, 0.25, 0.034, -0.008, -0.05], [0x4a3a1e, 0.22, 0.04, 0.012, 0.09]]),
+    stack2: makeStack([[0x1f2a3e, 0.26, 0.038, 0, -0.04], [0x3c2c1c, 0.24, 0.05, 0.01, 0.05]]) };
   for (const [id, o] of Object.entries(things)) {
     const r = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = ACESFilmicToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; r.setClearColor(0, 0);
     const s = new Scene(), env = new Scene(); env.background = new Color(0x0c0907);
