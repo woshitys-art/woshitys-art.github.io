@@ -70,7 +70,6 @@ addEventListener('scroll', navState, { passive: true });
 navState();
 
 const stage = document.querySelector('.stage');
-document.querySelectorAll('.hero .mask').forEach((m, i) => m.style.setProperty('--i', i));
 
 if (!document.documentElement.classList.contains('no3d')) startWell();
 
@@ -366,8 +365,9 @@ function startWell() {
       const t = new Texture();
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      const first = atTop && texCache.size < NEAR;
       const fetchPic = (src) => {
-        const img = new Image(); img.src = src;
+        const img = new Image(); if (first) img.fetchPriority = 'high'; img.src = src;
         return img.decode().then(() => { t.dispose(); t.image = img; t.needsUpdate = true; paintStrip(); renderer.initTexture(t); }, () => {});
       };
       const small = atTop && SMALL.has(sl.src) ? sl.src.replace('img/', 'img/small/') : null;
@@ -1143,6 +1143,10 @@ function startWell() {
     }
   }
   document.querySelector('[data-start]')?.addEventListener('click', begin);
+  // pressed before this script was here. A phone may only turn itself straight after a tap, so there it has to be recent
+  window.wellUp = true;
+  document.documentElement.classList.remove('going');
+  if (window.goEarly && (!matchMedia('(pointer: coarse)').matches || navigator.userActivation?.isActive)) begin();
   canvas.addEventListener('click', () => { if (pTarget === 0) begin(); });
   addEventListener('wheel', (e) => {
     if (pTarget === 0 && scrollY < 4 && e.deltaY > 0) { e.preventDefault(); startFall(); }

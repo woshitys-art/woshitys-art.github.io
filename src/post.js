@@ -89,6 +89,8 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     onLevel(q);
     resize();
   }
+  // A new size empties the canvas, so it waits for the start of the next picture: no blank one in between.
+  let next = -1;
   function watchPace(ms, now) {
     if (pinned || pace.done || ms > 1500) return;        // a long gap is a hidden tab, not a slow frame
     if (!pace.hold) pace.hold = now + 1500;                // let the first uploads finish
@@ -99,10 +101,10 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     pace.sum = pace.n = 0;
     if (level === 2) {
       pace.done = true;
-      if (avg > pace.first * 0.85) setLevel(0);
+      if (avg > pace.first * 0.85) next = 0;
     } else if (avg > 21) {
       if (level === 0) pace.first = avg;
-      setLevel(level + 1); pace.hold = now + 1000;
+      next = level + 1; pace.hold = now + 1000;
     }
   }
 
@@ -133,6 +135,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     // something new has joined the room: send it to the graphics card with the next picture
     joined() { warm = false; },
     render(now) {
+      if (next >= 0) { setLevel(next); next = -1; }
       grade.uniforms.uTime.value = (now % 10000) / 1000;
       renderer.setRenderTarget(room);
       if (warm) renderer.render(scene, camera); else { warm = true; drawAll(); }

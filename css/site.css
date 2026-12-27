@@ -68,6 +68,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .veil { position: absolute; inset: 0; background: var(--bg); pointer-events: none; transition: opacity .9s ease-out; }
 .ready .veil { opacity: 0; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
+/* a picture of the opening view, there at once; the real one fades in over it (tools/opening.mjs) */
+.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAABwBACdASooABMAPrFGnEmnI6KhMAqo4BYJaQDOOCm2/yohBz3H59FflxtRQAD+9NGLaevspG09/iojbepUs+8Hp12r+LnCD5ek2N+58br96Qj2xQutHNTb6sXRl/TIVyJe2XlmBz8y8IduspeaR8Ze+3PHgLXT9pGfFAAA) center / cover; pointer-events: none; }
+@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAACwAwCdASoSABgAPp08l0mloyIhN+gAsBOJZwDPZDJPwo4skHddaAD++l7Ur8KAAQu7nfgZh6aNHWwTZK40VeTBXcwhZHtHgCCyPuDZ/AIS6m10cedQ0yV93ORCJeBAAAA=) center / cover; } }
+.ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
+.inside .still, .no3d .still { display: none; }
+html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }
+.going .start-fall { opacity: .6; }
 
 .hero { position: absolute; left: var(--pad); bottom: clamp(36px, 9vh, 96px); max-width: 760px; transition: opacity .25s, transform .25s; }
 /* a soft shade behind the words, so a bright slide passing underneath never hides them */
@@ -81,7 +88,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .scroll-cue { margin: 30px 0 0; font-size: 14px; color: var(--muted); }
 .mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .04em; }
 .mask > span { display: inline-block; }
-html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
+html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .ready .mask > span { transform: none; transition: transform 1s var(--ease); transition-delay: calc(.2s + var(--i, 0) * 70ms); }
 
 .landing { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }

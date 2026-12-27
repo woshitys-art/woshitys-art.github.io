@@ -23,6 +23,7 @@ Live site: https://woshitys-art.github.io
 - `src/textures.js` paints every surface at load (steel, wood, plaster, concrete, leather, brass), 512 px at most.
 - `src/shaft.js` is the light you can see: the projector beam, its dust and the moonlight.
 - `src/post.js` is the shared film finish for the well and the hallway: bloom, tone, grain, and the automatic quality drop.
+- A still picture of the opening view (`img/opening.webp`, `img/opening-tall.webp`) and the words are there at once, and the real view fades in over it when it is built. If the opening view or the slides near the top change, make the picture again: `tools/opening.mjs`.
 - On a first visit the opening view comes first, then the slides as small copies (`img/small`, made by `tools/small.py`), then the full slides, then the cat. The room below is prepared once the opening is up.
 - Walks cover the loading: to the edge of the well, to the shelf, and to the gallery, which on computers is built out of sight in a frame (`prepare` and `go` in `src/turn.js`).
 - Footsteps (`src/gait.js`) follow the distance walked, not a clock, and rest when you stop, open a picture or prefer reduced motion. Each heel strike sends a `footstep` event on `window`, ready for sound.
@@ -54,11 +55,11 @@ The rooms fit themselves to the content:
 After editing `src/`, rebuild with esbuild and three.js installed:
 
 ```
-npx esbuild src/well.js --bundle --format=esm --minify --outfile=js/well.js --alias:three-addons=./node_modules/three/examples/jsm
-npx esbuild src/hall.js --bundle --format=esm --minify --outfile=js/hall.js --alias:three-addons=./node_modules/three/examples/jsm
+rm js/shared-*.js
+npx esbuild src/well.js src/hall.js --bundle --splitting --format=esm --minify --outdir=js --chunk-names='shared-[hash]' --alias:three-addons=./node_modules/three/examples/jsm
 npx esbuild src/edit.js --bundle --format=esm --minify --outfile=js/edit.js
 ```
 
-Then run `node src/stamp.mjs`, also after changing a file in `css/`, so that browsers fetch the new files.
+Then run `node src/stamp.mjs`, also after changing a file in `css/`, so that browsers fetch the new files. What the two rooms share, three.js most of all, is the one `js/shared-*.js`, so the gallery does not download it again.
 
 Artwork and slide images are copyrighted by their creators and are not licensed for reuse.

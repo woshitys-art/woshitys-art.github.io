@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css?v=819a8db3">
+<link rel="stylesheet" href="css/site.css?v=16cbc043">
 <script>
   // Decide before paint whether the 3D well runs. Without WebGL or with reduced
   // motion the page is the plain version from the first frame.
@@ -25,6 +25,15 @@
     root.classList.add('is3d');
     // straight to the room: the cat's shape is the largest file it waits for, so start it alongside the script
     if (location.hash === '#fall-end') { var cat = document.createElement('link'); cat.rel = 'preload'; cat.as = 'fetch'; cat.href = 'models/cats.bin'; cat.crossOrigin = 'anonymous'; document.head.appendChild(cat); }
+    // At the start of the page a still picture of the opening stands in until the room is built (see .still).
+    var land = false; try { land = !!sessionStorage.getItem('land'); } catch (e) {}
+    if (land || /^#(fall-end|about|work|experience|certificates|contact)$/.test(location.hash)) root.classList.add('inside');
+    else {
+      var pic = document.createElement('link'); pic.rel = 'preload'; pic.as = 'image'; pic.fetchPriority = 'high';
+      pic.href = innerWidth < innerHeight ? 'img/opening-tall.webp' : 'img/opening.webp'; document.head.appendChild(pic);
+      // a press on the button before the script has arrived is kept for it
+      addEventListener('click', function (e) { if (!window.wellUp && e.target.closest('[data-start]')) { window.goEarly = true; root.classList.add('going'); } });
+    }
     window.plainPage = function () {
       var open = /^#(about|work|experience|certificates|contact)$/.test(location.hash), was = root.classList.contains('plain-open');
       root.classList.toggle('plain-open', open);
@@ -38,7 +47,8 @@
     addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
-<link rel="modulepreload" href="js/well.js?v=337be20f">
+<link rel="modulepreload" href="js/well.js?v=4aa0edb3">
+<link rel="modulepreload" href="js/shared-LEROKIUK.js">
 </head>
 <body class="page-well">
 <a class="skip" href="#about">Skip to the plain version</a>
@@ -59,11 +69,12 @@
     <div class="stage">
       <canvas id="well" aria-hidden="true"></canvas>
       <div class="veil" aria-hidden="true"></div>
+      <div class="still" aria-hidden="true"></div>
 
       <div class="hero">
-        <h1><span class="mask"><span data-text="site.first">Tang</span></span> <span class="mask"><span data-text="site.last">Yan Sheng</span></span></h1>
-        <p class="role"><span class="mask"><span data-text="site.role">Business student heading into international trade and logistics.</span></span></p>
-        <p class="avail"><span class="mask"><span data-text="site.availability">Internship wanted: 15 Mar to 13 Aug 2027, in Singapore.</span></span></p>
+        <h1><span class="mask" style="--i:0"><span data-text="site.first">Tang</span></span> <span class="mask" style="--i:1"><span data-text="site.last">Yan Sheng</span></span></h1>
+        <p class="role"><span class="mask" style="--i:2"><span data-text="site.role">Business student heading into international trade and logistics.</span></span></p>
+        <p class="avail"><span class="mask" style="--i:3"><span data-text="site.availability">Internship wanted: 15 Mar to 13 Aug 2027, in Singapore.</span></span></p>
         <div class="hero-actions">
           <a class="btn btn-solid" href="cv/Tang-Yan-Sheng-CV.pdf" data-href="site.cv" download>Download CV</a>
           <a class="btn btn-line" href="#about">Plain version</a>
@@ -210,6 +221,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js?v=337be20f" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
+<script type="module" src="js/well.js?v=4aa0edb3" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

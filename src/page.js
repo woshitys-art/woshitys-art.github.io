@@ -37,7 +37,8 @@ export function renderPage(doc, c) {
   const art = c.artworks.filter((a) => a.src);
   list('thumbs', art.length > 1 ? [art[0], art.at(-1)] : art, (a) => {
     const im = make('img');
-    for (const [k, v] of Object.entries({ src: a.src, alt: a.alt || a.title, loading: 'lazy', width: a.w, height: a.h })) im.setAttribute(k, v);
+    // `loading` first: a picture given its address before that is fetched at once
+    for (const [k, v] of Object.entries({ loading: 'lazy', src: a.src, alt: a.alt || a.title, width: a.w, height: a.h })) im.setAttribute(k, v);
     return im;
   });
 }
