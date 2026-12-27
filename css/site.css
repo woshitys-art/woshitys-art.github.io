@@ -69,8 +69,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ready .veil { opacity: 0; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
 /* a picture of the opening view, there at once; the real one fades in over it (tools/opening.mjs) */
-.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRuAAAABXRUJQVlA4INQAAACQBQCdASooABMAPrVQnkynJKKiKrgKAOAWiUAW2QQzljshpo5TaZB4nKn9M4FirH/q5m9cAAD++U8uOHH27qMhonmb6SAg+5w2ZYED5v/GGeGtb4+YfZUm8FFBO3GyldAIywz1O9WfatxlU0fUpcaaNzxeypTZ7oKKxgf815Ku33aHt6UdjpVzQEUjtrdqTOYmlz3Cu3QqLkWjfxPe/+jfvFgVZhmxIFuwctlO3ZncBJBzEPhvqM3f7dCivJ4accMhQf+u5jULWj/F5EZUApnHWrgAAA==) center / cover; pointer-events: none; }
-@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRqoAAABXRUJQVlA4IJ4AAAAwBQCdASoSABgAPrVUo00nJKMiKAgA4BaJZQCdINoJ/gHn8SWaX2T3NaufCaY4beHNAAD++Gk8Jo2HGTSutS7Ybqs2zYqtbnSdsMRVjWKK7649pOzVJMTUvS0c+tv6od0M83HCKNWM9lYcfUdGuAl9DqXEm6pWvpBsodWMzFCsvx3yd0rPWUyPh3hp04x7R5lkuKvRGaADxJBhoL2AAA==) center / cover; } }
+.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRtoAAABXRUJQVlA4IM4AAAAQBgCdASooABMAPrVOnkynJCKiKrgKAOAWiUAK73D2OTE23jm1oQCCGGiRPRr8cbxX+39nXHcKhxgA/vn554d4kPuUf8Mkl0CT9jMvH+2Zy1Y/Sav34igKnde4Lc6sVBeLGLAShVBmCXGrEDSpGdUvi0LTz2ep4GMKOoeAvosp6IL0Pd4lsVB5RQlAqmmFkVXDoE9gHqjvqw4Nt+RTZTwyUeItZO9xbfIv1NIVANB9XgW2WdHh6s9SncBGaIYjvTxMWP3eyGKwCBejLgAAAA==) center / cover; pointer-events: none; }
+@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAAAwBQCdASoSABgAPrVQoEynJKMiKAqo4BaJYwCdIKv87bf4B59mY0SqOcE0TpAno2EcFAD++Gk8Jo2HGTGBidrwoWLWHCoEj3pfOH90w7mXuFW5Om6toQrYowfyscxxu1Hvz7nnV0HkD6gHUppjGrlyDsTmfMCpfAnPXHbHVE5H3qnTrcVli6/aeHBm/y8XGDDwtgAA) center / cover; } }
 .ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
 .inside .still, .no3d .still { display: none; }
 html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }

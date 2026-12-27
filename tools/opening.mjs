@@ -16,7 +16,7 @@ await Promise.all([['opening', 1900, 900], ['opening-tall', 900, 1200]].map(asyn
     HTMLCanvasElement.prototype.getContext = function (k, o) { return get.call(this, k, { ...o, preserveDrawingBuffer: true }); };
   });
   await p.goto(`${site}/index.html?quality=0&still=0`);
-  await p.waitForSelector('.stage.ready', { state: 'attached' });
+  await p.waitForSelector('.stage.ready', { state: 'attached', timeout: 90000 });
   await p.waitForTimeout(12000);                             // the slides, small and then full
   const png = await p.evaluate(() => document.getElementById('well').toDataURL('image/png'));
   writeFileSync(`/tmp/${name}.png`, Buffer.from(png.split(',')[1], 'base64'));
