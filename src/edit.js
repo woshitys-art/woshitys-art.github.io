@@ -249,7 +249,7 @@ const VIEWS = {
     const add = () => {
       const id = `project-${stamp()}`;
       const colors = ['#f2a33a', '#3fb6a8', '#7d95ff', '#e0685a', '#b98ae0', '#8fc15a'];
-      list.push({ id, name: '', module: '', summary: '', short: '', color: colors[list.length % colors.length], reel: ['NEW', 'project'], slides: [] });
+      list.push({ id, name: '', module: '', summary: '', result: '', short: '', color: colors[list.length % colors.length], reel: ['NEW', 'project'], slides: [] });
       open.add(id); changed(); render();
       const cards = main.querySelectorAll('.ed-card'); cards[cards.length - 1].querySelector('.ed-form input')?.focus();
     };
@@ -264,7 +264,8 @@ const VIEWS = {
             h('div', { class: 'ed-form' },
               field('Name', p, 'name', { after: fresh }),
               field('Module and type', p, 'module', { hint: 'For example: EPD, CA1 · team presentation' }),
-              field('Summary', p, 'summary', { area: 4, hint: 'The problem, what you did, and the result.' }),
+              field('Summary', p, 'summary', { area: 4, hint: 'The problem and what you did.' }),
+              field('Result', p, 'result', { area: 3, hint: 'One line: what you found or what changed. Shown under every slide. Leave empty to hide it.' }),
               field('Short name', p, 'short', { max: 26, hint: 'For the button on phones.' }),
               h('div', { class: 'ed-pair three' }, field('Reel label', p.reel, 0, { max: 7 }), field('Reel small print', p.reel, 1, { max: 20, hint: 'Two words' }), field('Reel colour', p, 'color', { type: 'color' }))),
             dropZone(h('div', { class: 'ed-set' }, h('h3', {}, 'Slides'), p.slides.length ? pictures(p.slides) : null, picker('Add slides', true, take)), take),

@@ -1,7 +1,7 @@
 // Slide viewer shared by the 3D well and the plain project list.
 import { projects } from './data.js';
 
-let dlg, img, cap, count, title, sub, prevBtn, nextBtn;
+let dlg, img, cap, count, title, sub, result, prevBtn, nextBtn;
 let current = null, index = 0, onClose = null, returnFocus = null;
 
 function build() {
@@ -18,7 +18,7 @@ function build() {
     <div class="viewer-tabs" role="group" aria-label="Projects"></div>
     <figure class="viewer-fig">
       <img alt="" decoding="async">
-      <figcaption><span class="viewer-cap"></span><span class="viewer-count"></span></figcaption>
+      <figcaption><p class="viewer-result"></p><span class="viewer-cap"></span><span class="viewer-count"></span></figcaption>
     </figure>
     <div class="viewer-nav">
       <button class="icon-btn viewer-prev" type="button" aria-label="Previous slide">
@@ -34,6 +34,7 @@ function build() {
   count = dlg.querySelector('.viewer-count');
   title = dlg.querySelector('h2');
   sub = dlg.querySelector('.viewer-sub');
+  result = dlg.querySelector('.viewer-result');
   prevBtn = dlg.querySelector('.viewer-prev');
   nextBtn = dlg.querySelector('.viewer-next');
   const tabs = dlg.querySelector('.viewer-tabs');
@@ -91,6 +92,7 @@ function show(id, slide) {
   index = Math.max(0, Math.min(slide, current.slides.length - 1));
   title.textContent = current.name;
   sub.textContent = current.module;
+  result.textContent = current.result || ''; result.hidden = !current.result;
   dlg.querySelectorAll('.viewer-tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
   render();
 }

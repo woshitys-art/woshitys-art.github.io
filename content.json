@@ -92,8 +92,9 @@
   {
    "id": "epd",
    "name": "Process map and fixes for SPED",
-   "module": "EPD, CA1 · team presentation",
+   "module": "EPD, CA1 · case study, team presentation",
    "summary": "SPED sells products, repairs devices and was getting complaints about slow replies, late deliveries and stock-outs. We mapped the order-to-delivery process, scored seven problems on four weighted criteria, and redrew three processes around one Odoo record.",
+   "result": "Stock-outs scored highest of seven problems, so we proposed weekly demand reviews, safety stock and automatic low-stock alerts.",
    "short": "Process map, SPED",
    "color": "#f2a33a",
    "reel": [
@@ -158,6 +159,7 @@
    "name": "Food price dashboard",
    "module": "Excel dashboard · World Food Programme data",
    "summary": "An Excel dashboard on WFP price records for the Philippines: 17 regions, 8 ingredients, 3 dishes. It tells a restaurant when and where to buy each ingredient and which dish no longer makes its margin.",
+   "result": "Rice was up 26.6% in a year, so the advice was to lock its price. Pork adobo needed to go from PHP 150 to PHP 163 to stay within a 35% food cost.",
    "short": "Food price dashboard",
    "color": "#3fb6a8",
    "reel": [
@@ -187,6 +189,7 @@
    "name": "Stock tracking research for MINDS",
    "module": "DELTA, CA1 · client project",
    "summary": "MINDS wanted stock records it could trust across its locations and events. We coded 427 interview quotes into 7 themes, compared four sites, and turned six insights into one combined solution.",
+   "result": "Site visits found stock gaps the brief never mentioned, and the OASIS shop had the most serious tracking problem.",
    "short": "Stock research, MINDS",
    "color": "#7d95ff",
    "reel": [
@@ -195,7 +198,7 @@
    ],
    "slides": [
     {
-     "src": "img/delta-01.webp",
+     "src": "img/delta-01-client.webp",
      "alt": "Slide on research methods: secondary research, client questions and site visits.",
      "caption": "Secondary research from 13 checked sources, a client briefing and site visits."
     },

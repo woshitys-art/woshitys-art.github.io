@@ -41,11 +41,13 @@ for (const p of projects) {
       <h3></h3>
       <p class="module"></p>
       <p></p>
+      <p class="project-result"></p>
       <button class="btn btn-line" type="button"></button>
     </div>`;
   const n = p.slides.length, slides = n === 1 ? 'slide' : `${n} slides`;
-  const [title, module, summary] = el.querySelectorAll('h3, p');
+  const [title, module, summary, result] = el.querySelectorAll('h3, p');
   title.textContent = p.name; module.textContent = p.module; summary.textContent = p.summary;
+  result.textContent = p.result || ''; result.hidden = !p.result;
   Object.assign(el.querySelector('img'), { src: p.slides[0].src, alt: p.slides[0].alt || p.slides[0].caption });
   el.querySelector('.project-media').setAttribute('aria-label', `Open the ${slides} of ${p.name}`);
   el.querySelector('.btn').textContent = `See the ${slides}`;
