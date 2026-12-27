@@ -435,6 +435,14 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .slot:not(.active):hover .refl { opacity: .16; } .slot:not(.active):hover .contact { opacity: .4; }
 .slot.active::after { content: none; }
 
+/* keepsakes between the books: the cat, and something from each trip */
+.slot.prop { cursor: default; pointer-events: none; }
+.slot.prop img { position: absolute; left: 50%; bottom: 0; height: calc(var(--H) * var(--ph-k)); width: auto; max-width: none; transform: translateX(-50%) translateZ(calc(var(--W) / 2));
+  filter: brightness(calc(.34 + .72 * var(--lit, .5))); }
+.slot.prop img.mirror { bottom: auto; top: 100%; transform: translateX(-50%) translateZ(calc(var(--W) / 2)) scaleY(-1); opacity: .16;
+  -webkit-mask-image: linear-gradient(0deg, #000, transparent 34%); mask-image: linear-gradient(0deg, #000, transparent 34%); }
+.slot.prop > .contact { width: 84%; margin-left: -42%; }
+
 /* paper: a little tooth, a gutter shadow and a curl highlight while turning */
 .pg.paper, .pg.inside, .pg.end { background-color: #efe5d0; background-image: var(--paper), linear-gradient(rgba(255, 236, 200, .28), transparent 40%, rgba(90, 60, 28, .12)), linear-gradient(90deg, rgba(0,0,0,.05), transparent 12%, transparent 88%, rgba(0,0,0,.04)); }
 .pg.inside { background-color: color-mix(in srgb, var(--c) 16%, #efe5d0); }

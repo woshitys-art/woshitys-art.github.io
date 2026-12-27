@@ -18,6 +18,7 @@ import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
+import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } from './props.js';
 import './boot.js';
 import { projects, books } from './data.js';
 import { makeClock } from './clock.js';
@@ -586,6 +587,7 @@ function startWell() {
   nameplate('Experiences', levels[3] - 0.062);
   nameplate('Projects', levels[1] - 0.062);
   const LEAN = [0.012, 0.05, 0.044, -0.01, -0.012, 0.035, 0.04, 0.01];
+  let pile = null;                // the top of the flat stack, when there is one
   const PER_ROW = Math.ceil(books.length / 2);
   const ROW_W = SHW - 0.07;
   [2, 1].forEach((row, r) => {
@@ -619,6 +621,7 @@ function startWell() {
         bakeAt(b, new Vector3(x + (frnd() - 0.5) * 0.03, y + b.t / 2, b.z), new Euler(0, (frnd() - 0.5) * 0.12, Math.PI / 2, 'YXZ'));
         y += b.t + 0.001;
       }
+      pile = { x, y };
     }
   });
   // a few on the bottom shelf, propped against the right side beside the reels
@@ -647,6 +650,41 @@ function startWell() {
   shelfSpot.shadow.bias = -0.0005; shelfSpot.shadow.normalBias = 0.012; shelfSpot.shadow.radius = 3;
   shelfSpot.shadow.autoUpdate = false; shelfSpot.shadow.needsUpdate = true;
   scene.add(shelfSpot, shelfSpot.target);
+
+  // ---------- signs of life: the cat, and things brought back from the trips in the books ----------
+  const toys = [];                // a hidden box round each thing that answers a click
+  const toy = (parent, size, at, label, act) => {
+    const m = new Mesh(new BoxGeometry(...size)); m.position.set(...at); m.visible = false;
+    m.userData.toy = { label, act }; parent.add(m); toys.push(m);
+  };
+  const setDown = (o, x, z, turn, scale = 1, shade = 0, strength = 0.8) => {
+    o.position.set(x, FLOOR, z); o.rotation.y = turn; o.scale.setScalar(scale); scene.add(o);
+    if (!shade) return;
+    const m = new Mesh(new PlaneGeometry(shade, shade), new MeshBasicMaterial({ map: contact([[0.5, 0.5, 0.5, strength], [0.5, 0.5, 0.3, strength]]), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, FLOOR + 0.007, z); m.renderOrder = -1; scene.add(m);
+  };
+  const cat = makeCat({ pose: 'lying', tail: 'hanging' });
+  cat.group.position.set(0.4, SHH + 0.031, 0.075); cat.group.scale.setScalar(1.3);
+  shelf.add(cat.group);
+  toy(shelf, [0.68, 0.32, 0.3], [0.4, SHH + 0.17, 0.08], 'Pet Bastet', () => cat.pet(performance.now()));
+  const globe = makeGlobe(), globeHome = globe.ball.rotation.y;
+  globe.group.position.set(-0.56, SHH + 0.03, 0.02); globe.group.rotation.y = 0.55; globe.group.scale.setScalar(1.1);
+  shelf.add(globe.group);
+  let spun = -1e9;
+  toy(shelf, [0.3, 0.4, 0.3], [-0.56, SHH + 0.23, 0.02], 'Spin the globe', () => { if (performance.now() - spun > 3000) spun = performance.now(); });
+  if (pile) { const ship = makeShip(); ship.position.set(pile.x, pile.y, 0.03); ship.rotation.y = 0.1; shelf.add(ship); }
+  setDown(makeRug(1.15), 0.3, -0.45, 0);
+  const crates = makeCrates(['Singapore', 'Da Nang']), hat = makeHat();
+  hat.position.set(0.05, 0.945, -0.02); hat.rotation.set(0.05, 0.4, -0.06); crates.add(hat);
+  setDown(crates, 1.6, -3.1, -0.3, 0.95, 1.4);
+  const palm = makePalm();
+  setDown(palm.group, Math.cos(DOOR_ANGLE - 0.2) * (R - 0.75), Math.sin(DOOR_ANGLE - 0.2) * (R - 0.75), 0.6, 0.95, 0.9);
+  function stepLife(now) {
+    const k = (now - spun) / 4200;
+    if (k < 1.1) { globe.ball.rotation.y = globeHome + (reduce ? 0 : Math.PI * 6 * (1 - Math.pow(1 - Math.min(1, k), 3))); }
+    if (!reduce) { cat.step(now); palm.step(now); }
+  }
+
   let bookFly = null;
   function pullBook(m) {
     guide.off();
@@ -1112,8 +1150,8 @@ function startWell() {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, sign.children[0], ...tapes, ...bookMeshes], true);
-    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object === sign.children[0] || o.object.userData.src || o.object.userData.book || tapeOf(o.object)));
+    const hits = ray.intersectObjects([...litMeshes, ...front, doorway, sign.children[0], ...tapes, ...bookMeshes, ...toys], true);
+    const h = hits.find((o) => o.distance < 16 && (o.object === doorway || o.object === sign.children[0] || o.object.userData.src || o.object.userData.book || o.object.userData.toy || tapeOf(o.object)));
     if (!h) return touch ? tapeNear(x - r.left, y - r.top, r) : null;
     if (h.object === sign.children[0]) return doorway;
     return tapeOf(h.object) || h.object;
@@ -1138,6 +1176,7 @@ function startWell() {
     pill.classList.toggle('on', !!hover && e.pointerType === 'mouse');
     pill.textContent = hover === doorway ? 'Enter the art hallway'
       : tapes.includes(hover) ? `Drag onto the projector: ${projects.find((p) => p.id === hover.userData.project).name}`
+      : hover?.userData.toy ? hover.userData.toy.label
       : hover?.userData.book ? `Open: ${books.find((b) => b.id === hover.userData.book).title}`
       : 'Open this slide';
     pill.style.left = e.clientX + 'px';
@@ -1174,6 +1213,7 @@ function startWell() {
     pill.classList.remove('on');
     if (hit === doorway) goThroughDoor();
     else if (tapes.includes(hit)) loadTape(hit);
+    else if (hit.userData.toy) hit.userData.toy.act();
     else if (hit.userData.book) pullBook(hit);
     else pullScreen(hit);
   });
@@ -1333,6 +1373,7 @@ function startWell() {
       stepTapes(now);
       guide.step(now);
       clock.step();
+      stepLife(now);
       stepBook(now);
       stepFlying(now);
       finish.render(now);
@@ -1347,7 +1388,7 @@ function startWell() {
     document.documentElement.classList.add('falling');
     ask();
   }
-  loads.push(finish.compile());
+  loads.push(cat.ready.then(() => { shelfSpot.shadow.needsUpdate = true; return finish.compile(); }));
   Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
     readScroll();
     requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); });

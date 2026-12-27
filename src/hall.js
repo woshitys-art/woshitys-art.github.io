@@ -12,8 +12,9 @@ import {
 import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
 import { makeShaft, makeDust } from './shaft.js';
-import { findBays, makeMoonlight } from './moonlight.js';
-import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather } from './textures.js';
+import { CAT, findBays, makeMoonlight } from './moonlight.js';
+import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
+import { makeBench, makeCat, makeEasel, makeStatue } from './props.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
 import { ask, go, isCovered } from './turn.js';
@@ -319,6 +320,37 @@ function startHall() {
 
   if (moon) dusts.push(...moon.motes);
 
+  // ---------- signs of life: the cat, her statue, a bench and the artist's own corner ----------
+  // None of them brings a light of its own, so the paintings look exactly as they do without them.
+  const life = [], toys = [];
+  const stand = (o, at, r, w = 0, d = w) => {
+    o.position.set(Math.cos(at) * r, 0, Math.sin(at) * r);
+    scene.add(o); life.push({ o, th: at });
+    if (!w) return;
+    const m = new Mesh(new PlaneGeometry(w, d), new MeshBasicMaterial({ map: contactTex([[0.5, 0.5, 0.5, 0.75], [0.5, 0.5, 0.36, 0.7]]), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.renderOrder = -1; o.add(m);
+  };
+  const inner = plan.filter((p) => p.wall === 'inner');
+  if (inner.length > 1) {
+    const s = makeStatue('Bastet'), at = (inner[0].th + inner[1].th) / 2;
+    stand(s, at, RI + 0.36, 0.8); s.lookAt(s.position.x * 2, 0, s.position.z * 2);
+  }
+  bays.forEach((at, i) => { if (i % 2) return; const b = makeBench(); stand(b, at, RO - 0.5, 2.3, 0.95); b.lookAt(0, 0, 0); });
+  {
+    const e = makeEasel(), at = along(LAST + 0.33);
+    stand(e, at, RO - 1.0, 1.7);
+    const eye = along(LAST - 0.05); e.lookAt(Math.cos(eye) * (RC - 0.4), 0, Math.sin(eye) * (RC - 0.4));
+  }
+  let cat = null;
+  if (moon) {
+    const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
+    cat = makeCat({ pose: 'sitting', tail: 'sill', rim: 0x9fc2f5 });
+    cat.group.position.set(CAT.x, CAT.y, CAT.z); cat.group.rotation.y = Math.PI / 2 - 0.12; cat.group.scale.setScalar(CAT.scale);
+    sill.add(cat.group);
+    const box = new Mesh(new BoxGeometry(0.42, 0.56, 0.3)); box.visible = false; box.userData.pet = true;
+    box.position.set(CAT.x, CAT.y + 0.27, CAT.z); sill.add(box); toys.push(box);
+  }
+
   // Lamps cost the same however many paintings there are: a few real lights serve the nearest works.
   // One moves on only while it is dark, so walking up to a painting looks like its lamp waking up.
   const lamps = Array.from({ length: Math.min(LAMPS, hung.length) }, () => {
@@ -350,6 +382,7 @@ function startHall() {
       o.motes.visible = motesOn && o.g.visible;
     });
     moon?.serve(at, k1);
+    life.forEach((l) => { const ahead = at - l.th; l.o.visible = ahead < SEEN && ahead > -0.6 * k1; });
     const near = hung.map((o) => ({ o, d: Math.abs(at - 0.3 * k1 - o.p.th) })).sort((x, y) => x.d - y.d);
     const edge = near[lamps.length]?.d ?? Infinity, mine = near.slice(0, lamps.length);
     const free = lamps.filter((l) => !mine.some((n) => n.o === l.at));
@@ -472,6 +505,7 @@ function startHall() {
     const hit = pick(e.clientX, e.clientY);
     if (!hit) { stepBack(); return; }
     if (hit.userData.door) { leave(); return; }
+    if (hit.userData.pet) { cat.pet(performance.now()); return; }
     const i = hit.userData.stop;
     if (mode === 'focus' && focused === i) openFocused();
     else focus(i);
@@ -508,7 +542,7 @@ function startHall() {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const h = ray.intersectObjects([...pickables, farDoor], false)[0];
+    const h = ray.intersectObjects([...pickables, farDoor, ...toys], false)[0];
     return h && h.distance < 14 ? h.object : null;
   }
 
@@ -568,7 +602,7 @@ function startHall() {
   });
   addEventListener('resize', () => finish.resize(hall.clientWidth, hall.clientHeight));
   finish.start(hall.clientWidth, hall.clientHeight);
-  loads.push(finish.compile());
+  loads.push(Promise.resolve(cat?.ready).then(() => { lamps.forEach((l) => { l.sp.shadow.needsUpdate = true; }); return finish.compile(); }));
 
   let last = performance.now();
   function frame(now) {
@@ -594,6 +628,7 @@ function startHall() {
         drift.x += (mouse.x - drift.x) * k; drift.y += (mouse.y - drift.y) * k;
       }
       dusts.forEach(({ cone }) => { cone.uniforms.uTime.value = (now / 1000) % 10000; });
+      if (cat && !reduce) cat.step(now);
       apply(pose);
       serve(pose.th);
       nearUI();

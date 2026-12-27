@@ -31,6 +31,9 @@ export function findBays(frames, radius) {
 
 const glsl = (n) => n.toFixed(4);
 
+/** Where the cat sits on the first window's sill, in that window's own frame, and how large. */
+export const CAT = { x: -0.42, y: SILL + 0.003, z: -0.09, scale: 1.2 };
+
 export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim, seeds, start }) {
   const windows = [...bays], NB = windows.length;
 
@@ -68,6 +71,15 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
       .replace('#include <common>', `#include <common>
         uniform float uMoon;${SHAPE}
         vec3 moonDir;
+        float limb(vec2 p, vec2 a, vec2 b, float r) { p -= a; b -= a; return length(p - b * clamp(dot(p, b) / dot(b, b), 0.0, 1.0)) - r; }
+        // the outline of the sitting cat, seen from the side
+        float catShape(vec2 p) {
+          float d = limb(p, vec2(-0.055, 0.09), vec2(-0.03, 0.12), 0.105);
+          d = min(d, limb(p, vec2(-0.02, 0.15), vec2(0.025, 0.29), 0.062));
+          d = min(d, limb(p, vec2(0.075, 0.0), vec2(0.045, 0.2), 0.026));
+          d = min(d, limb(p, vec2(0.04, 0.362), vec2(0.068, 0.35), 0.05));
+          return min(d, limb(p, vec2(0.035, 0.39), vec2(0.022, 0.436), 0.011));
+        }
         // how much moon reaches this point of the floor: 1 inside a pane, 0 in the shadow of a bar
         float moonPool(vec3 p) {
           float a = moonAngle(p.xz), bay = moonBay(a - 0.7 / ${glsl(radius)});
@@ -91,6 +103,12 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
             if (length(f) > ${glsl(FAN)}) bars *= MOON_BAR((f.x - f.y) * 0.7071);
           }
           ${BARS.map((y) => `bars *= MOON_BAR(w.y - ${glsl(y)});`).join('\n          ')}
+          if (abs(bay - MOON_AT[0]) < 0.001) {
+            float yc = (q.y - (${glsl(CAT.z)})) / ${glsl(ACROSS)};
+            // drawn larger than life and lifted clear of the sill, whose own shadow would hide all but the ears
+            vec2 k = (vec2(q.x - yc * ${glsl(ALONG)}, yc) - vec2(${glsl(CAT.x + 0.2)}, 1.3)) / 2.7;
+            bars *= smoothstep(-b, b, catShape(k));
+          }
           return lit * bars * mix(1.0, 0.72, smoothstep(1.4, 4.0, y));
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

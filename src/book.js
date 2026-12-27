@@ -196,11 +196,29 @@ function build() {
   addEventListener('resize', () => { if (dlg.open) { layoutRow(); sizeTome(); } });
 }
 
+// Keepsakes stand beside the books they belong to, each at most once. The height is a share of a book's.
+// The pictures are taken from the models in props.js by tools/shoot-props.html
+const KEEP = [
+  ['hat', /vietnam/i, 0.46, 512 / 452], ['ship', /maritime|logistics|supply|shipping/i, 0.34, 512 / 284],
+  ['belt', /taekwondo|karate|judo|belt/i, 0.27, 512 / 341], ['trophy', /place|competition|award|champion/i, 0.44, 415 / 512],
+  ['globe', /asean|diplomacy|international/i, 0.62, 361 / 512], ['brushes', /portfolio|design|art\b/i, 0.46, 212 / 512],
+];
+function keepsake(id, tall, ratio) {
+  const s = el('div', 'slot prop');
+  s.setAttribute('aria-hidden', 'true');
+  s.dataset.w = tall * ratio;
+  s.style.setProperty('--ph-k', tall);
+  s.append(...['', 'mirror'].map((c) => { const i = el('img', c); i.src = `img/keep/${id}.webp`; i.alt = ''; i.draggable = false; return i; }), el('div', 'contact'));
+  return s;
+}
+
 // lay the chosen shelf's books (and plain fillers) into the row and the title rail
 function fillShelf() {
   rail.replaceChildren();
   track.replaceChildren();
   row.querySelector('.plank')?.remove();
+  const left = [...KEEP];
+  if (books.length) track.append(keepsake('cat', 0.8, 269 / 512));
   books.forEach((b, i) => {
     const t = el('button', 'rail-t', b.title);
     t.type = 'button'; t.tabIndex = -1;
@@ -212,6 +230,8 @@ function fillShelf() {
     slot.append(...footing(b, i), box(b, i));
     slot.addEventListener('click', () => { if (moved) return; i === active ? openNow() : select(i); });
     track.append(slot);
+    const k = left.findIndex(([, about]) => about.test(b.title));
+    if (k >= 0) { const [id, , tall, ratio] = left.splice(k, 1)[0]; track.append(keepsake(id, tall, ratio)); }
   });
   // plain books either side so the row reads as a full shelf
   const filler = (k) => {
@@ -245,11 +265,11 @@ function layoutRow() {
   const mid = [];
   let bi = 0;
   [...track.children].forEach((s) => {
-    const isBook = !s.classList.contains('filler');
-    const i = isBook ? bi++ : 20 + +s.dataset.k;
+    const isProp = s.classList.contains('prop'), isBook = !isProp && !s.classList.contains('filler');
+    const i = isBook ? bi++ : 20 + +(s.dataset.k || 0);
     const d = dims(i);
     const face = isBook && i === active;
-    const sw = face ? W + 34 : W * d.t;
+    const sw = isProp ? H * s.dataset.w + 26 : face ? W + 34 : W * d.t;
     s.style.width = `${sw}px`;
     s.classList.toggle('active', face);
     if (isBook) s.setAttribute('aria-selected', face);

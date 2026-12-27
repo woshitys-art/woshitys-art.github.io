@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>…</title><base href="../">
+<!-- Photographs the models in src/props.js for the library. Serve the repo with js/props.js built, open this page,
+     and save each canvas as img/keep/<id>.webp. -->
+<body style="margin:0;background:#26211c;display:flex;flex-wrap:wrap"><script type="module">
+const K = await import(new URL('js/props.js', document.baseURI).href);
+await document.fonts.ready; await K.shoot(document.body); document.title = 'ok';
+</script>
