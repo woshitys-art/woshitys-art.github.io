@@ -1,6 +1,7 @@
 // The finish every 3D room shares: ACES tone mapping, a light bloom, a soft vignette and
 // fine film grain, plus a quality level that steps down when frames stay slow.
 import './lean.js';
+import { keepSides, share } from './plain.js';
 import { HalfFloatType, MathUtils, Mesh, MeshBasicMaterial, NoBlending, PlaneGeometry, Scene, ShaderChunk, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three-addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three-addons/postprocessing/UnrealBloomPass.js';
@@ -19,6 +20,7 @@ const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bl
 
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
+  keepSides(renderer);
   renderer.setPixelRatio(PIXELS);
   // only the colours are wanted afterwards, so the smoothed depth is thrown away, not copied
   const room = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4, resolveDepthBuffer: false });
@@ -128,6 +130,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     // build every shader before it is first drawn, so nothing stalls on the way; `only` names some
     // of the room's meshes, for when not all of it is needed yet
     compile(only) {
+      share(scene);
       const flat = new PlaneGeometry(2, 2).deleteAttribute('normal'), build = (target, what) => { renderer.setRenderTarget(target); return renderer.compileAsync(what, camera, what === part ? scene : null).catch(() => {}); };
       const part = only && { traverse: (f) => only.forEach(f), traverseVisible() {} };
       const sheets = (...list) => { const s = new Scene(); list.forEach((m) => s.add(new Mesh(flat, m))); return s; };
@@ -138,6 +141,7 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
     // The same, one shader after another. All at once is quicker, but it keeps the graphics card and
     // every core busy, and a page that is on the screen meanwhile stands still for a second or two.
     async compileInTurn(pause, atOnce = () => 1) {
+      share(scene);
       const queue = [], built = renderer.info.programs;
       let going = [];
       scene.traverse((o) => { if (o.material) queue.push(o); });

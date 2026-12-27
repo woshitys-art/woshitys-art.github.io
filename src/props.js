@@ -3,7 +3,7 @@
 // the library (img/keep) are photographs of these same models, taken by tools/shoot-props.html.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler,
-  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NoBlending,
   PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Shape, TextureLoader, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
@@ -102,9 +102,7 @@ uniform float uBreath, uHead, uShells;
 uniform vec2 uEar, uTail;
 uniform vec3 uChest, uNeck, uEarAt, uSway, uCurl, uFlow;
 varying vec3 vFurP, vFurN; varying float vShell; varying vec2 vFurL;
-#ifdef FUR_SHELL
 attribute float aShell;
-#endif
 void live(inout vec3 p, inout vec3 n) {
   p += (p - uChest) * vec3(0.7, 1.0, 1.0) * uBreath * aLife.z;
   float flick = aLife.y > 0.0 ? uEar.x : uEar.y;
@@ -120,6 +118,7 @@ void live(inout vec3 p, inout vec3 n) {
   p += uSway * l * l * (sin(uTail.x - l * 2.4) + 0.25 * sin(uTail.x * 2.0 - l * 5.0)) + uCurl * l * l * l * l * (0.5 + 0.5 * sin(uTail.x - 2.6));
 }`;
 const FUR_FRAG = `
+uniform float uTips;
 uniform sampler2D tStrand;
 uniform vec3 uRim; uniform float uRimEdge;
 varying vec3 vFurP, vFurN; varying float vShell; varying vec2 vFurL;
@@ -190,28 +189,27 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
   };
   const fur = (shell) => {
     const m = new MeshPhysicalMaterial({ color: 0x141114, roughness: look.roughness, sheen: look.sheen, sheenRoughness: 0.65, sheenColor: new Color(look.sheenColor).multiplyScalar(look.bloom), specularIntensity: 0.5 });
-    m.defines = { ...m.defines, ...(shell && { FUR_SHELL: '' }), ...(pose === 'lying' && { FUR_ALONG_X: '' }) };
-    if (shell) { m.transparent = true; m.depthWrite = false; }
+    // the coat and the strand tips share one shader; `aShell` is 0 on the coat
+    m.defines = { ...m.defines, ...(pose === 'lying' && { FUR_ALONG_X: '' }) };
+    if (shell) { m.transparent = true; m.depthWrite = false; } else m.blending = NoBlending;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
+      Object.assign(sh.uniforms, u, { uTips: { value: shell ? 1 : 0 } });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${FUR_VERT}`)
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
           vec3 furAt = position; vFurP = position; vFurN = normal; vFurL = aFur; vShell = 0.0;
-          #ifdef FUR_SHELL
           vShell = aShell; furAt += (normal + uFlow * aShell) * aFur.x * aShell;
-          #endif
           live(furAt, objectNormal);`)
         .replace('#include <begin_vertex>', 'vec3 transformed = furAt;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FUR_FRAG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           float hairs = strand(vFurP, normalize(vFurN));
           diffuseColor.rgb *= 0.55 + 0.9 * hairs;
-          #ifdef FUR_SHELL
+          if (uTips > 0.5) {
           // wider steps when the strands are too small to see, so she never shimmers
           float soft = 0.16 + 0.3 * smoothstep(0.0004, 0.003, length(fwidth(vFurP)));
           diffuseColor.a = smoothstep(-soft, soft, hairs - 0.12 - vShell * 0.62) * (1.0 - 0.45 * vShell) * smoothstep(0.0, 0.0016, vFurL.x);
           if (diffuseColor.a < 0.02) discard;
-          #endif`)
+          }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
             float det = dot(px, r1); vec2 dh = vec2(dFdx(hairs), dFdy(hairs)) * 0.0011;
@@ -223,7 +221,7 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
           outgoingLight += uRim * furEdge * (0.35 + 1.1 * hairs) * (0.7 + 0.6 * vShell);
           #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => `fur${pose}${shell}`;
+    m.customProgramCacheKey = () => `fur${pose}`;
     return m;
   };
 
@@ -480,12 +478,12 @@ export function makeBrushes() {
 
 /** A fan palm in a brass-bound pot. Its leaves stir a little. */
 export function makePalm(seed = 4) {
-  const k = kit(), r = mulberry(seed), u = { value: 0 };
+  const k = kit(), r = mulberry(seed), u = { value: 0.001 };
   k.add(mat('stone'), new LatheGeometry([[0, 0], [0.13, 0], [0.17, 0.05], [0.19, 0.27], [0.2, 0.3], [0.18, 0.3], [0.17, 0.26], [0, 0.25]].map((p) => new Vector2(...p)), 40));
   k.add(mat('brass'), new TorusGeometry(0.186, 0.006, 8, 48), 0, 0.22, 0, Math.PI / 2);
   k.add(new MeshStandardMaterial({ color: 0x120c08, roughness: 1 }), new CircleGeometry(0.172, 24), 0, 0.262, 0, -Math.PI / 2);
   const leaf = new MeshStandardMaterial({ color: 0x4f7d4a, roughness: 0.55, side: DoubleSide, emissive: 0x040a05 }), stem = new MeshStandardMaterial({ color: 0x4a5a34, roughness: 0.8 });
-  leaf.onBeforeCompile = (sh) => { sh.uniforms.uT = u; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat lift = max(0.0, position.y - 0.4); transformed.x += lift * 0.02 * sin(uT * 0.7 + position.z * 5.0); transformed.z += lift * 0.016 * sin(uT * 0.9 + position.x * 6.0);'); };
+  leaf.userData.sway = u;            // see `share` in plain.js
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4 + r() * 0.5, h = 0.55 + r() * 0.75, out = 0.14 + r() * 0.24, tip = [Math.cos(a) * out, 0.26 + h, Math.sin(a) * out];
     k.add(stem, tube([[Math.cos(a) * 0.03, 0.25, Math.sin(a) * 0.03], [Math.cos(a) * out * 0.35, 0.25 + h * 0.6, Math.sin(a) * out * 0.35], tip], 0.0055, 12, 6));
@@ -500,7 +498,7 @@ export function makePalm(seed = 4) {
       g.rotateX(tilt); g.rotateY(Math.PI / 2 - a); g.translate(...tip); k.add(leaf, g);
     }
   }
-  return { group: k.done(), step: (now) => { u.value = (now / 1000) % 3600; } };
+  return { group: k.done(), step: (now) => { u.value = 0.001 + (now / 1000) % 3600; } };
 }
 
 /** A round rug woven as a compass rose. */

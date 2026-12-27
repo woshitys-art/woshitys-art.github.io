@@ -3,7 +3,7 @@
 // warm picture lights. Click a painting to step up to it, click again to see
 // it large.
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, InstancedMesh, Group, Object3D, BufferGeometry,
+  WebGLRenderer, Scene, PerspectiveCamera, Color, Fog, Mesh, Group, Object3D, Matrix4, BufferGeometry,
   PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, RingGeometry, LatheGeometry, ExtrudeGeometry, Shape,
   Float32BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, TextureLoader, SRGBColorSpace,
   Vector2, Vector3, Raycaster, HemisphereLight, PointLight, SpotLight, BackSide, FrontSide, DoubleSide, MathUtils,
@@ -12,6 +12,7 @@ import {
 import { doorCase, doorwayMat } from './doorway.js';
 import { makeFinish, screenMat } from './post.js';
 import { behind } from './lean.js';
+import { repeated } from './plain.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { CAT, findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
@@ -174,9 +175,8 @@ async function startHall() {
     for (let i = 20; i >= 0; i--) sh.lineTo(...vaultAt((i / 20) * Math.PI, -0.1));
     const rib = new ExtrudeGeometry(sh, { depth: 0.13, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1, steps: 1 });
     rib.translate(0, 0, -0.065);
-    const N = Math.round(11 * LONG), ribs = new InstancedMesh(rib, new MeshStandardMaterial({ color: 0x2a3654, roughness: 0.75 }), N);
-    const o = new Object3D();
-    for (let i = 0; i < N; i++) { o.rotation.y = -(WALL_B + (span * (i + 0.5)) / N); o.updateMatrix(); ribs.setMatrixAt(i, o.matrix); }
+    const N = Math.round(11 * LONG), places = Array.from({ length: N }, (_, i) => new Matrix4().makeRotationY(-(WALL_B + (span * (i + 0.5)) / N)));
+    const ribs = new Mesh(repeated(rib, places), new MeshStandardMaterial({ color: 0x2a3654, roughness: 0.75 }));
     ribs.frustumCulled = false;
     scene.add(ribs);
   }
@@ -194,6 +194,7 @@ async function startHall() {
   await breathe();
   for (const t of [oak.map, oak.surf]) { t.repeat.set((12 * RO) / 14, (12 * RO) / 14); t.rotation = Math.PI / 4; }
   const floorMat = new MeshStandardMaterial({ color: 0xc9b39a, map: oak.map, bumpMap: oak.surf, bumpScale: 0.22, roughnessMap: oak.surf, roughness: 1, side: DoubleSide });
+  floorMat.customised = true;
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.uOuter = { value: strips[0] }; sh.uniforms.uInner = { value: strips[1] };
     sh.vertexShader = sh.vertexShader

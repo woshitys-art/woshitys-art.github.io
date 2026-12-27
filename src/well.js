@@ -6,7 +6,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
   PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry,
-  TubeGeometry, ExtrudeGeometry, BufferGeometry, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
+  TubeGeometry, ExtrudeGeometry, BufferGeometry, MeshBasicMaterial, MeshStandardMaterial,
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
   AdditiveBlending, CatmullRomCurve3, Shape, Path, ACESFilmicToneMapping, PCFShadowMap, PMREMGenerator,
@@ -17,6 +17,7 @@ import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeFinish, screenMat } from './post.js';
 import { behind, gather, indexed, stillShadows } from './lean.js';
+import { repeated } from './plain.js';
 import { makeShaft, makeDust, ADD_LIGHT } from './shaft.js';
 import { mulberry, canvasTex, plaster, concrete, wood as woodTex, steel, leather, paperEdge, hazeNoise, plaque, fillerSpines, FILLER_SPINES, contact } from './textures.js';
 import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } from './props.js';
@@ -149,6 +150,7 @@ function startWell() {
   const floorTex = concrete(TEX);
   floorTex.map.repeat.set(4, 4); floorTex.surf.repeat.set(4, 4);
   const floorMat = new MeshStandardMaterial({ color: 0x6f6a64, map: floorTex.map, bumpMap: floorTex.surf, bumpScale: 0.3, roughnessMap: floorTex.surf, roughness: 1, metalness: 0 });
+  floorMat.customised = true;
   floorMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, floorU);
     sh.vertexShader = sh.vertexShader
@@ -337,8 +339,8 @@ function startWell() {
   };
 
   // bezels behind every slot (one draw call)
-  const bezels = new InstancedMesh(new BoxGeometry(SW + 0.1, SH + 0.1, 0.06), new MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.42, metalness: 0.4 }), slots.length);
-  slots.forEach((s, i) => { place(dummy, s, 0.03); dummy.updateMatrix(); bezels.setMatrixAt(i, dummy.matrix); });
+  const bezels = new Mesh(repeated(new BoxGeometry(SW + 0.1, SH + 0.1, 0.06), slots.map((s) => { place(dummy, s, 0.03); dummy.updateMatrix(); return dummy.matrix.clone(); })),
+    new MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.42, metalness: 0.4 }));
   scene.add(behind(bezels, 'bezel'));
 
   // dark monitors: faint page wireframes that scroll, four variants
@@ -1872,7 +1874,7 @@ function buildProjector(base, texSize, env) {
   const knurl = add(head, new CylinderGeometry(0.085, 0.085, 0.055, 64, 1, true), new MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.5, metalness: 0.7, map: knurlTex() }), 0, lensH, bodyD / 2 + 0.12);
   knurl.rotation.x = Math.PI / 2;
   for (const z of [0.02, 0.2]) { const c = add(head, new TorusGeometry(0.08, 0.004, 8, 40), chrome, 0, lensH, bodyD / 2 + z); }
-  add(head, new CircleGeometry(0.068, 32), new MeshPhysicalMaterial({ color: 0x0c1418, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }), 0, lensH, bodyD / 2 + 0.262);
+  add(head, new CircleGeometry(0.068, 32), new MeshStandardMaterial({ color: 0x0c1418, roughness: 0.05, metalness: 0.2 }), 0, lensH, bodyD / 2 + 0.262);
   const glass = add(head, new CircleGeometry(0.05, 32), new MeshBasicMaterial({ color: new Color(0xffe2b4).multiplyScalar(4) }), 0, lensH, bodyD / 2 + 0.264);
   // the bulb glow seen through the vents
   const glow = add(head, new PlaneGeometry(0.24, 0.1), new MeshBasicMaterial({ color: new Color(0xffb35c).multiplyScalar(0.9), transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false }), bodyW / 2 + 0.006, bodyH * 0.38, -0.08);
@@ -2067,7 +2069,7 @@ function buildTape(color, [big, small], st, env) {
     h.fillRect(9, 8, 14, 14); h.fillRect(9, 106, 14, 14);
   });
   holes.wrapS = RepeatWrapping;
-  const tail = new Mesh(strip, new MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.3, metalness: 0.2, envMap: env, side: DoubleSide, alphaMap: holes, alphaTest: 0.5 }));
+  const tail = new Mesh(strip, new MeshStandardMaterial({ color: 0x5a3a20, roughness: 0.3, metalness: 0.2, envMap: env, side: DoubleSide, alphaMap: holes, transparent: true }));
   t.add(tail);
   t.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   t.userData.tail = tail;

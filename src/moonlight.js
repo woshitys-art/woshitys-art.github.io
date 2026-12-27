@@ -2,11 +2,12 @@
 // moonlight that comes through them. No real lights are added: the wall is cut, the floor works out for each pixel
 // whether it can see the moon through a pane, and the paintings are never touched.
 import {
-  BoxGeometry, BufferGeometry, Color, DstAlphaFactor, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, MathUtils,
+  BoxGeometry, BufferGeometry, Color, DstAlphaFactor, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, MathUtils, Mesh,
   MeshStandardMaterial, Object3D, Path, PlaneGeometry, ShaderMaterial, Shape, Vector3,
 } from 'three';
 import { SHORE } from './harbour.js';
 import { behind } from './lean.js';
+import { repeated } from './plain.js';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { canvasTex, hazeNoise } from './textures.js';
@@ -54,6 +55,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
 
   // ---------- the hole in the wall ----------
   function cutWall(mat) {
+    mat.customised = true;
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWall = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -127,15 +129,11 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
   }
 
   // ---------- the windows themselves ----------
-  const place = (count, geo, mat, angles) => {
-    const m = new InstancedMesh(geo, mat, count), o = new Object3D();
-    angles.forEach((th, i) => {
-      o.position.set(Math.cos(th) * radius, 0, Math.sin(th) * radius);
-      o.lookAt(0, 0, 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
-    });
-    scene.add(m);
-    return m;
-  };
+  const places = windows.map((th) => {
+    const o = new Object3D(); o.position.set(Math.cos(th) * radius, 0, Math.sin(th) * radius);
+    o.lookAt(0, 0, 0); o.updateMatrix(); return o.matrix;
+  });
+  const place = (geo, mat) => { const m = new Mesh(repeated(geo, places), mat); scene.add(m); return m; };
   // outline from the lower left corner, over the arch, to the lower right one
   const outline = (w, sill, n = 40) => [[-w, sill], ...Array.from({ length: n + 1 }, (_, i) => {
     const a = Math.PI - (i / n) * Math.PI; return [Math.cos(a) * w, SPRING + Math.sin(a) * w];
@@ -170,18 +168,18 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
     deep.addColorStop(0, 'rgba(0,0,0,0)'); deep.addColorStop(1, 'rgba(0,0,0,.82)');
     g.fillStyle = deep; g.fillRect(0, 0, w, h);
   });
-  place(windows.length, reveal, plaster, windows);
+  place(reveal, plaster);
 
   // a slim surround and sill on the wall, in the same painted wood as the chair rail
-  place(windows.length, mergeGeometries([
+  place(mergeGeometries([
     band(OPEN + 0.05, SILL - 0.05, OPEN, SILL, 0.034, 0),
     new BoxGeometry(2 * OPEN + 0.18, 0.04, 0.1).toNonIndexed().translate(0, SILL - 0.045, 0.04),
-  ]), trim, windows);
+  ]), trim);
 
   // dark brushed brass bars
   const metal = new MeshStandardMaterial({ color: 0x40362a, roughness: 0.62, metalness: 0.75 });
   const bar = (w, h, x, y) => new BoxGeometry(w, h, 0.045).toNonIndexed().translate(x, y, -DEPTH + 0.02);
-  place(windows.length, mergeGeometries([
+  place(mergeGeometries([
     band(GLASS + 0.03, GLASS_SILL - 0.03, GLASS - 0.012, GLASS_SILL + 0.012, 0.06, -DEPTH - 0.01),
     bar(BAR * 2, SPRING + GLASS - GLASS_SILL, 0, (SPRING + GLASS + GLASS_SILL) / 2),
     ...BARS.map((y) => bar(GLASS * 2, BAR * 2, 0, y)),
@@ -189,7 +187,7 @@ export function makeMoonlight({ scene, bays, radius, inner, small, plaster, trim
     // the fan in the round top: a small arch, and a ray to each side of the middle bar
     band(FAN + BAR, SPRING, FAN - BAR, SPRING + 0.001, 0.045, -DEPTH - 0.0025),
     ...[-1, 1].map((s) => new BoxGeometry(BAR * 2, GLASS - FAN, 0.045).toNonIndexed().translate(0, (GLASS + FAN) / 2, 0).rotateZ(-s * Math.PI / 4).translate(0, SPRING, -DEPTH + 0.02)),
-  ]), metal, windows);
+  ]), metal);
 
   // The night outside, through clear glass: Singapore's harbour, with the city, port cranes and a
   // container ship on the horizon. Everything far off is placed by direction, so it stands still at a
@@ -244,7 +242,9 @@ ${SHORE}      void main(){
   const noise = hazeNoise(small ? 128 : 256);
   sky.uniforms.uNoise.value = noise;
   // drawn after the walls, so only what shows through the panes is worked out
-  behind(place(NB, new PlaneGeometry(8, 5).translate(0, 2.7, -1.05), sky, windows), 'outside');
+  const panes = new InstancedMesh(new PlaneGeometry(8, 5).translate(0, 2.7, -1.05), sky, NB);
+  places.forEach((m, i) => panes.setMatrixAt(i, m));
+  scene.add(behind(panes, 'outside'));
 
   // ---------- faint beams with dust, only for the windows nearest the visitor ----------
   const POWER = 0.055, beams = Array.from({ length: Math.min(2, NB) }, () => {
