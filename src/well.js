@@ -5,7 +5,7 @@
 // art hallway.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
-  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, RingGeometry, LatheGeometry,
+  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry,
   TubeGeometry, ExtrudeGeometry, BufferGeometry, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
@@ -29,6 +29,7 @@ import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
 import { ask, fetchAhead, go, isCovered, prepare, prepared, sideways, takeNote, turnFirst } from './turn.js';
 import { makeGait } from './gait.js';
+import { makeQuay } from './quay.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -111,9 +112,11 @@ function startWell() {
   scene.add(new HemisphereLight(0x3d5075, 0x1a120b, 0.85));
 
   // ---------- shaft ----------
-  const shaftH = -FLOOR + 12;
+  // the ground outside lies just above the last ring of screens
+  const DECK = FLOOR + 1.62 + RING_GAP * 31.5, HOLE = 2.9;
+  const shaftH = DECK - FLOOR + 0.5;
   const plasterTex = plaster(TEX);
-  plasterTex.map.repeat.set(12, 19); plasterTex.surf.repeat.set(12, 19);
+  plasterTex.map.repeat.set(12, shaftH * 0.288); plasterTex.surf.repeat.set(12, shaftH * 0.288);
   const wall = new Mesh(
     new CylinderGeometry(R + 0.06, R + 0.06, shaftH, 96, 1, true),
     new MeshStandardMaterial({ color: 0x7d838e, map: plasterTex.map, bumpMap: plasterTex.surf, bumpScale: 1.5, roughnessMap: plasterTex.surf, roughness: 1, side: BackSide }),
@@ -315,14 +318,13 @@ function startWell() {
     });
   }
 
-  // The landing at the top has screens round it too: three rings, with a few slides ahead, clear of the name on the left
-  for (let r = ringCount; r < ringCount + 3; r++) {
-    for (let s = 0; s < PER_RING; s++) slots.push({ ring: r, a: ((s + (r % 2) * 0.5) / PER_RING) * Math.PI * 2, y: FLOOR + 1.62 + r * RING_GAP });
-  }
-  [[-1, 5], [0, 6.5], [1, 5]].forEach(([r, s]) => {
-    const slot = slots.find((o) => o.ring === ringCount + r && Math.abs(o.a - (s / PER_RING) * Math.PI * 2) < 0.21 && !lit.has(o));
+  // The top ring would stand above the ground, so it goes. A slide hangs on the far side of the
+  // shaft, where it shows through its mouth from the quay and stays clear of the words
+  for (let i = slots.length; i--;) if (slots[i].ring === ringCount - 1) { lit.delete(slots[i]); slots.splice(i, 1); }
+  [[2, 5.5]].forEach(([r, s]) => {
+    const slot = slots.find((o) => o.ring === ringCount - r && Math.abs(o.a - (s / PER_RING) * Math.PI * 2) < 0.21 && !lit.has(o));
     // not a slide that already hangs in sight
-    const near = [...lit].filter(([o]) => o.ring > ringCount - 6).map(([, v]) => v.src);
+    const near = [...lit].filter(([o]) => o.ring > ringCount - 7).map(([, v]) => v.src);
     const sl = lining.find((v) => !near.includes(v.src)) || lining[0];
     if (slot && sl) lit.set(slot, sl);
   });
@@ -1003,32 +1005,16 @@ function startWell() {
     scene.add(t);
   }
 
-  // ---------- the landing round the mouth of the well ----------
-  // Visitors arrive standing on it, a few steps from the hole. It lies between two rings of screens
-  const DECK = FLOOR + 1.62 + RING_GAP * 31.5, HOLE = 2.9;
+  // ---------- the quay round the mouth of the well ----------
+  const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small });
+  scene.add(quay.group);
   {
-    // the wall's own kind of material, drawn from the back like the wall, so there is no new shader to prepare
-    const mat = wall.material.clone();
-    mat.color.setHex(0x8a8780); mat.map = floorTex.map; mat.bumpMap = mat.roughnessMap = floorTex.surf; mat.bumpScale = 0.3;
-    const deck = new Mesh(new RingGeometry(HOLE, R + 0.05, 96, 1), mat);
-    deck.rotation.x = Math.PI / 2; deck.position.y = DECK; deck.receiveShadow = true;
-    // the light strip under the lip spills over the edge and dies away towards the wall
-    const spill = new RingGeometry(HOLE, R, 96, 14), at = spill.attributes.position, tint = [];
-    for (let i = 0; i < at.count; i++) {
-      const d = Math.hypot(at.getX(i), at.getY(i)) - HOLE, k = 0.42 * Math.exp(-d / 0.2) + 0.12 * Math.exp(-d / 0.95);
-      tint.push(k, k * 0.52, k * 0.17);
-    }
-    spill.setAttribute('color', new Float32BufferAttribute(tint, 3));
-    const glow = new Mesh(spill, new MeshBasicMaterial({ map: floorTex.map, vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false }));
-    glow.rotation.x = -Math.PI / 2; glow.position.y = DECK + 0.004;
     const steel = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.6, side: BackSide });
     const lip = new Mesh(new CylinderGeometry(HOLE, HOLE, 0.34, 96, 1, true), steel);
     lip.position.y = DECK - 0.17;
-    const skirt = new Mesh(new CylinderGeometry(R - 0.02, R - 0.02, 0.16, 96, 1, true), steel);
-    skirt.position.y = DECK + 0.08;
     const line = new Mesh(new TorusGeometry(HOLE - 0.01, 0.014, 4, 120), stripMat);
     line.rotation.x = Math.PI / 2; line.position.y = DECK - 0.03;
-    scene.add(deck, glow, lip, skirt, line);
+    scene.add(lip, line);
   }
 
   // ---------- camera path ----------
@@ -1055,7 +1041,7 @@ function startWell() {
   }
 
   const cur = { pos: new Vector3(), dir: new Vector3(), roll: 0 };
-  // Before the fall the visitor stands on the landing: some steps back from the hole, then a walk up
+  // Before the fall the visitor stands on the quay: some steps back from the hole, then a walk up
   // to the edge, a look straight down, and over. `edge` is how far along that is, from 0 to 1.
   const WALK_MS = 3300, LOOK_MS = 1300, STEP_MS = WALK_MS + LOOK_MS;
   const BACK = 5.75, BRINK = HOLE + 0.2;   // metres from the middle: where the walk starts and ends
@@ -1067,7 +1053,7 @@ function startWell() {
     const r = MathUtils.lerp(BACK, BRINK, w) - 0.35 * down;
     const flat = Math.hypot(d.x, d.z), x = d.x / flat, z = d.z / flat;
     // the eyes follow the hole as it comes nearer
-    const gaze = MathUtils.lerp(MathUtils.lerp(-0.33, -0.55, w), -1.32, down);
+    const gaze = MathUtils.lerp(MathUtils.lerp(-0.155, -0.5, w), -1.32, down);
     const pitch = MathUtils.lerp(Math.atan2(d.y, flat), gaze, h);
     cur.pos.x = MathUtils.lerp(cur.pos.x, -x * r, h); cur.pos.z = MathUtils.lerp(cur.pos.z, -z * r, h);
     d.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
@@ -1343,6 +1329,7 @@ function startWell() {
     return best;
   }
   function pick(x, y, touch = false) {
+    if (pShown < 0.95) return null;           // on the way down there is nothing to open: a click only starts the walk
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -1517,6 +1504,7 @@ function startWell() {
       }
       applyPose(dt);
       overlays(pShown);
+      if (quay.group.visible = pShown < 0.3 || !stage.classList.contains('ready')) quay.step((now / 1000) % 10000);
       // recordings speed up with the fall
       const s = 0.02 + speed * 1.6;
       darkTextures.forEach((t, k) => { t.offset.y = (t.offset.y + dt * s * (0.8 + k * 0.15)) % 1; });
@@ -1642,7 +1630,7 @@ function startWell() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)]).then(() => {
     readScroll();
-    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); prepareRoom?.(); Promise.all(loads).then(otherSlides); });
+    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); prepareRoom?.(); quay.catComes(); Promise.all(loads).then(otherSlides); });
   });
 }
 
