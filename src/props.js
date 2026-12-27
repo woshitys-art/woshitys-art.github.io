@@ -3,8 +3,8 @@
 // the library (img/keep) are photographs of these same models, taken by tools/shoot-props.html.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler,
-  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NoBlending,
-  PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Shape, TextureLoader, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3,
+  DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, LatheGeometry, MathUtils, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NoBlending,
+  PlaneGeometry, Quaternion, RepeatWrapping, SphereGeometry, SRGBColorSpace, Shape, TextureLoader, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries } from 'three-addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
@@ -47,20 +47,28 @@ export function kit() {
 export const tube = (pts, r, seg = 40, sides = 8) => new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3(...p))), seg, r, sides);
 
 // ---------- the cat ----------
-const cats = () => once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); }).then((buf) => {
+// models/cats.bin is written by tools/sculpt-cats.mjs: her body in two poses, each fine for the skin and
+// coarse for the fur, and then how each of them moves into three more. Read in short turns, because
+// the page is moving while it arrives.
+const POSES = ['base', 'loaf', 'curl', 'stretch'], BONES = 29;        // numbers to a pose: three bones, and the collar
+const pause = () => new Promise((r) => setTimeout(r));
+const file = (cache) => fetch('models/cats.bin', { cache }).then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); });
+const cats = () => once('cats', () => file('default').then((buf) => (buf.byteLength < 5e5 ? file('reload') : buf)).then(async (buf) => {     // a browser may still keep the file from before she had poses
   const d = new DataView(buf), out = []; let o = 0;
+  const take = (Kind, n) => { const a = new Kind(buf, o, n); o += Math.ceil(a.byteLength / 4) * 4; return a; }, count = () => d.getUint32((o += 4) - 4, true);
   for (let m = 0; m < 4; m++) {
-    const n = d.getUint32(o, true), t = d.getUint32(o + 4, true); o += 8;
-    const p = new Int16Array(buf, o, n * 3); o += n * 6 + ((4 - ((n * 6) % 4)) % 4);
-    const ix = new Uint16Array(buf, o, t); o += t * 2 + (t % 2 ? 2 : 0);
-    const g = new BufferGeometry();
+    const n = count(), t = count(), p = take(Int16Array, n * 3), ix = take(Uint16Array, t), g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(Float32Array.from(p, (v) => v / 50000), 3));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2));
     g.setIndex(new BufferAttribute(ix, 1));
     g.computeVertexNormals();
-    out.push(g);
+    out.push({ g }); await pause();
   }
-  return { sitting: { skin: out[0], fur: out[2] }, lying: { skin: out[1], fur: out[3] } };
+  for (const m of out) {
+    const n = m.g.attributes.position.count, soft = count(), hips = take(Uint8Array, n), head = take(Uint8Array, n);
+    m.moves = { hips, head, keys: [1, 2, 3].map(() => take(Int16Array, soft * 4)) };
+  }
+  const rigs = [0, 1].map(() => take(Float32Array, 4 * BONES + 3));
+  return { sitting: { skin: out[0], fur: out[2], rig: rigs[0] }, lying: { skin: out[1], fur: out[3], rig: rigs[1] } };
 }));
 
 // where the head sits in each pose: the same numbers as in tools/sculpt-cats.mjs
@@ -70,6 +78,19 @@ const TAIL = {
   hanging: [[0.2, 0.075, -0.012], [0.262, 0.06, -0.006], [0.284, 0.034, 0.045], [0.278, -0.02, 0.095], [0.272, -0.11, 0.105], [0.27, -0.2, 0.105], [0.262, -0.27, 0.108], [0.235, -0.31, 0.112]],
   // seen from the side in the window: down over the sill
   sill: [[0, 0.04, -0.13], [-0.03, 0.022, -0.16], [-0.10, 0.016, -0.17], [-0.19, 0.008, -0.16], [-0.222, -0.03, -0.155], [-0.224, -0.11, -0.15], [-0.222, -0.2, -0.145], [-0.224, -0.26, -0.13], [-0.226, -0.285, -0.1]],
+};
+// and in her other poses: over the edge still, round her to the nose, and out behind
+const TAILS = {
+  sill: {
+    loaf: [[0, 0.05, -0.15], [-0.03, 0.03, -0.19], [-0.1, 0.018, -0.2], [-0.19, 0.01, -0.18], [-0.222, -0.03, -0.17], [-0.224, -0.11, -0.165], [-0.222, -0.2, -0.155], [-0.224, -0.25, -0.135], [-0.226, -0.27, -0.105]],
+    curl: [[0.01, 0.05, -0.15], [-0.05, 0.028, -0.18], [-0.12, 0.02, -0.15], [-0.158, 0.018, -0.08], [-0.166, 0.018, 0], [-0.142, 0.018, 0.07], [-0.1, 0.019, 0.11]],
+    stretch: [[0, 0.195, -0.155], [0, 0.216, -0.21], [-0.004, 0.244, -0.26], [-0.01, 0.28, -0.31], [-0.016, 0.32, -0.345], [-0.02, 0.36, -0.365]],
+  },
+  hanging: {
+    loaf: [[0.195, 0.055, -0.012], [0.255, 0.045, -0.004], [0.28, 0.03, 0.045], [0.276, -0.02, 0.095], [0.272, -0.11, 0.105], [0.27, -0.2, 0.105], [0.262, -0.27, 0.108], [0.235, -0.31, 0.112]],
+    curl: [[0.19, 0.05, -0.05], [0.225, 0.028, 0.005], [0.19, 0.02, 0.07], [0.12, 0.018, 0.1], [0.04, 0.018, 0.104], [-0.03, 0.018, 0.08], [-0.07, 0.019, 0.04]],
+    stretch: [[0.195, 0.195, -0.01], [0.245, 0.222, -0.006], [0.285, 0.258, 0.002], [0.315, 0.305, 0.012], [0.33, 0.355, 0.022], [0.325, 0.4, 0.03]],
+  },
 };
 
 // ---------- her coat ----------
@@ -116,20 +137,44 @@ void live(inout vec3 p, inout vec3 n) {
   n = vec3(n.x * c + n.z * s, n.y, n.z * c - n.x * s);
   float l = aLife.w;
   p += uSway * l * l * (sin(uTail.x - l * 2.4) + 0.25 * sin(uTail.x * 2.0 - l * 5.0)) + uCurl * l * l * l * l * (0.5 + 0.5 * sin(uTail.x - 2.6));
+}
+// Her other poses. Three bones carry each point (hips, chest, head) and what they cannot do is added
+// from the pose itself, so the head never shrinks on its way. uMix: how much of each pose there is at
+// the hips, the chest and the head, which set off one after another. On the tail the bones do
+// nothing: its middle line is blended and then given its thickness back.
+attribute vec4 aOwn, aLoaf, aCurl, aStretch;
+uniform float uMoved, uShut;
+uniform vec4 uMix[3], uTurn[3];
+uniform vec3 uMove[3];
+uniform mat3 uFace;
+vec3 turned(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 facing(float w) {
+  float a = floor((w + 32768.0) / 256.0), b = w + 32768.0 - a * 256.0;
+  vec2 f = vec2(a, b) / 127.5 - 1.0; vec3 n = vec3(f, 1.0 - abs(f.x) - abs(f.y));
+  float t = max(-n.z, 0.0); n.xy += vec2(n.x >= 0.0 ? -t : t, n.y >= 0.0 ? -t : t);
+  return normalize(n);
+}
+void pose(inout vec3 p, inout vec3 n, inout vec3 flow) {
+  vec3 w = vec3(aOwn.x, 1.0 - aOwn.x - aOwn.y, aOwn.y);
+  vec4 k = uMix[0] * w.x + uMix[1] * w.y + uMix[2] * w.z;
+  vec3 d = (aLoaf.xyz * k.y + aCurl.xyz * k.z + aStretch.xyz * k.w) / 50000.0;
+  vec3 m = n * k.x + facing(aLoaf.w) * k.y + facing(aCurl.w) * k.z + facing(aStretch.w) * k.w;
+  float r = aOwn.z * 0.025;
+  if (r > 0.0) { n = normalize(m); p = (position - normal * r) * k.x + d + n * r + p - position; return; }
+  vec3 at = d, to = vec3(0.0), lie = vec3(0.0);
+  for (int i = 0; i < 3; i++) { at += w[i] * (turned(uTurn[i], p) + uMove[i]); to += w[i] * turned(uTurn[i], n); lie += w[i] * turned(uTurn[i], flow); }
+  p = at; n = normalize(mix(m, to, w.z)); flow = lie;
 }`;
 const FUR_FRAG = `
-uniform float uTips;
+uniform float uTips, uAlong;
 uniform sampler2D tStrand;
 uniform vec3 uRim; uniform float uRimEdge;
 varying vec3 vFurP, vFurN; varying float vShell; varying vec2 vFurL;
 float strand(vec3 p, vec3 n) {
   vec3 w = pow(abs(n), vec3(6.0)); w /= w.x + w.y + w.z; p *= 6.5;
   float down = texture2D(tStrand, p.zy).r * w.x + texture2D(tStrand, p.xz).r * w.y + texture2D(tStrand, p.xy).r * w.z;
-  #ifdef FUR_ALONG_X
+  if (uAlong < 0.5) return down;
   return mix(texture2D(tStrand, p.zy).r * w.x + texture2D(tStrand, p.zx).r * w.y + texture2D(tStrand, p.yx).r * w.z, down, vFurL.y);
-  #else
-  return down;
-  #endif
 }`;
 
 /** One geometry for body and tail, with what each point needs to know to move. */
@@ -153,15 +198,41 @@ function furry(body, tail, pose) {
   return g;
 }
 
+/** Adds what the shader needs to put her in her other poses. */
+function poseable(g, { hips, head, keys }, tail, tails) {
+  const n = g.attributes.position.count, nb = hips.length, own = new Uint8Array(n * 4), all = keys.map(() => new Int16Array(n * 4));
+  for (let i = 0, j = 0; i < nb; i++) { own[i * 4] = hips[i]; own[i * 4 + 1] = head[i]; if (head[i] < 255) { for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) all[k][i * 4 + c] = keys[k][j * 4 + c]; j++; } }
+  // The tail: the same rings along another line, each turned the shortest way from where it was, so
+  // that no point crosses over when one is blended into the other.
+  const N = tail.attributes.normal, { path, tubularSegments: seg, radialSegments: sides } = tail.parameters, r = tail.attributes.thick.array, c = new Vector3(), t = new Vector3(), was = [], v = new Vector3(), q = new Quaternion();
+  for (let s = 0; s <= seg; s++) was.push(path.getTangentAt(s / seg));
+  for (let i = nb; i < n; i++) { own[i * 4] = 255; own[i * 4 + 2] = Math.round(r[i - nb] / 0.025 * 255); }
+  tails.forEach((points, k) => {
+    const line = new CatmullRomCurve3(points.map((p) => new Vector3(...p)));
+    for (let s = 0; s <= seg; s++) {
+      line.getPointAt(s / seg, c); line.getTangentAt(s / seg, t); q.setFromUnitVectors(was[s], t);
+      for (let e = 0; e <= sides; e++) {
+        const i = s * (sides + 1) + e, o = (nb + i) * 4; v.fromBufferAttribute(N, i).applyQuaternion(q);
+        const a = all[k], l = Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z); let x = v.x / l, y = v.y / l;
+        if (v.z < 0) { const h = x; x = (1 - Math.abs(y)) * (h < 0 ? -1 : 1); y = (1 - Math.abs(h)) * (y < 0 ? -1 : 1); }
+        a[o] = c.x * 50000; a[o + 1] = c.y * 50000; a[o + 2] = c.z * 50000; a[o + 3] = Math.round((x * 0.5 + 0.5) * 255) * 256 + Math.round((y * 0.5 + 0.5) * 255) - 32768;
+      }
+    }
+  });
+  g.setAttribute('aOwn', new BufferAttribute(own, 4, true));
+  ['aLoaf', 'aCurl', 'aStretch'].forEach((k, i) => g.setAttribute(k, new BufferAttribute(all[i], 4)));
+  return g;
+}
+
 /** The tail: thick where it leaves the body, tapering to a rounded tip. */
 function makeTail(points, SEG = 56, SIDES = 12) {
-  const g = tube(points, 1, SEG, SIDES), P = g.attributes.position, curve = g.parameters.path, along = [], c = new Vector3(), v = new Vector3();
+  const g = tube(points, 1, SEG, SIDES), P = g.attributes.position, curve = g.parameters.path, along = [], thick = [], c = new Vector3(), v = new Vector3();
   for (let i = 0; i < P.count; i++) {
     const s = Math.floor(i / (SIDES + 1)) / SEG, tip = Math.min(1, (1 - s) / 0.035); along.push(s);
     const r = MathUtils.lerp(0.0205, 0.0125, MathUtils.smoothstep(s, 0, 0.3)) * (1 - 0.3 * s) * Math.sqrt(Math.max(0.0004, 1 - (1 - tip) ** 2));
-    curve.getPointAt(s, c); v.fromBufferAttribute(P, i).sub(c).multiplyScalar(r).add(c); P.setXYZ(i, v.x, v.y, v.z);
+    thick.push(r); if (i % (SIDES + 1) === 0) curve.getPointAt(s, c); v.fromBufferAttribute(P, i).sub(c).multiplyScalar(r).add(c); P.setXYZ(i, v.x, v.y, v.z);
   }
-  g.setAttribute('along', new Float32BufferAttribute(along, 1));
+  g.setAttribute('along', new Float32BufferAttribute(along, 1)); g.setAttribute('thick', new Float32BufferAttribute(thick, 1));
   return g;
 }
 
@@ -173,8 +244,82 @@ const IDLE = {
   wrapped: { sway: [0, 0, 0], curl: [0, 0, 0], period: 10, head: 0, from: 0 },
 };
 
+// What she does with her time. Mostly nothing: `stay` is how many seconds she keeps a pose, `take` how
+// long she needs to get into it. Next to that, how much of her idling is left in each pose: the wander
+// of the head, how far the eyes open, and the depth and pace of her breath.
+const HABITS = {
+  base: { stay: [25, 50], take: 3.2, head: 1, eyes: 1, breath: 0.02, pace: 1.4 },
+  loaf: { stay: [30, 60], take: 3.4, head: 0.9, eyes: 0.42, breath: 0.022, pace: 1.2 },
+  curl: { stay: [40, 60], take: 4, head: 0.1, eyes: 0, breath: 0.03, pace: 0.9 },
+  stretch: { stay: [2.6, 3.8], take: 2.8, head: 0.4, eyes: 0.1, breath: 0.012, pace: 1.4 },
+};
+// the tail's sway and the lift of its tip in the poses where it no longer hangs
+const SWAYS = { sill: { curl: [[0, 0, 0], [0, 0.012, 0]], stretch: [[0.03, 0, 0], [0, 0.02, 0]] }, hanging: { curl: [[0, 0, 0], [0, 0.012, 0]], stretch: [[0, 0, 0.03], [0, 0.02, 0]] } };
+
 /**
- * A cat that breathes, blinks, flicks an ear, looks about and moves its tail. bronze makes a still
+ * Carries her from pose to pose. `rig` is her part of models/cats.bin. set(from, to, s) places everything
+ * for a moment on the way: the head leaves first, then the chest, and the hips follow.
+ */
+function mover(rig, u, face, trim) {
+  const at = (p, b) => p * BONES + b * 7, V = (o) => new Vector3().fromArray(rig, o), Q = (o) => new Quaternion().fromArray(rig, o).normalize();
+  const bones = POSES.map((_, p) => [0, 1, 2].map((b) => ({ p: V(at(p, b)), q: Q(at(p, b) + 3) })));
+  // the head hangs from the chest, so that it swings round with it instead of cutting through
+  const heads = bones.map(([, c, h]) => { const i = c.q.clone().invert(); return { p: h.p.clone().sub(c.p).applyQuaternion(i), q: i.multiply(h.q) }; });
+  const back = bones[0].map((b) => b.q.clone().invert()), rings = POSES.map((_, p) => ({ p: V(at(p, 3)), k: rig[at(p, 3) + 3], q: rig.subarray(at(p, 3) + 4, at(p, 3) + 8) }));
+  const w = [0, 1, 2].map((i) => rig[4 * BONES + i]), mid = trim.userData.mid, own = face.quaternion.clone(), now = [0, 1, 2].map(() => ({ p: new Vector3(), q: new Quaternion() }));
+  const v = new Vector3(), nod = new Quaternion(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), ease = (x) => MathUtils.smootherstep(x, 0, 1);
+  const mix = u.uMix.value, turn = u.uTurn.value, move = u.uMove.value;
+  return {
+    set(from, to, s, lift = 0) {
+      const e2 = ease(s / 0.8), e1 = ease((s - 0.08) / 0.82), e0 = ease((s - 0.18) / 0.82), A = bones[from], B = bones[to];
+      for (let i = 0; i < 3; i++) { const e = i === 0 ? e0 : i === 1 ? e1 : e2; mix[i].set(0, 0, 0, 0); mix[i].setComponent(from, 1 - e); mix[i].setComponent(to, mix[i].getComponent(to) + e); }
+      now[0].p.lerpVectors(A[0].p, B[0].p, e0); now[0].q.slerpQuaternions(A[0].q, B[0].q, e0);
+      now[1].p.lerpVectors(A[1].p, B[1].p, e1); now[1].q.slerpQuaternions(A[1].q, B[1].q, e1);
+      const h = now[2], dip = 0.16 * Math.sin(Math.PI * Math.min(1, s / 0.9));       // she looks where she is about to lie
+      h.p.lerpVectors(heads[from].p, heads[to].p, e2).applyQuaternion(now[1].q).add(now[1].p); h.p.y += lift * 0.034;
+      h.q.slerpQuaternions(heads[from].q, heads[to].q, e2).premultiply(now[1].q).multiply(nod.setFromAxisAngle(X, (from === to ? 0 : dip) - lift * 0.42));
+      for (let i = 0; i < 3; i++) { turn[i].copy(now[i].q).multiply(back[i]); move[i].copy(now[i].p).sub(v.copy(bones[0][i].p).applyQuaternion(turn[i])); }
+      face.position.copy(h.p);
+      // the collar goes where the skin under it goes
+      const p = trim.position.set(0, 0, 0), q = trim.quaternion.set(0, 0, 0, 0); let k = 0;
+      for (let i = 0; i < 3; i++) p.addScaledVector(v.copy(mid).applyQuaternion(turn[i]).add(move[i]), w[i]);
+      for (let j = 0; j < 4; j++) { const m = mix[0].getComponent(j) * w[0] + mix[1].getComponent(j) * w[1] + mix[2].getComponent(j) * w[2]; p.addScaledVector(rings[j].p, m); k += rings[j].k * m; q.set(q.x + rings[j].q[0] * m, q.y + rings[j].q[1] * m, q.z + rings[j].q[2] * m, q.w + rings[j].q[3] * m); }
+      q.normalize(); trim.scale.setScalar(k); p.sub(v.copy(mid).multiplyScalar(k).applyQuaternion(q));
+      u.uMoved.value = from === 0 && to === 0 && !lift ? 0 : 1;
+    },
+    /** the head's slow wander, on top of where the pose holds it */
+    look(drift) { face.quaternion.copy(turn[2]).multiply(nod.setFromAxisAngle(Y, drift)).multiply(own); },
+    bones, back,
+  };
+}
+
+/**
+ * Her shadow in the other poses. The shadow's own shader knows nothing of poses, so the coarse body is
+ * placed in each of them once, here, behind the skin in the same buffers, and the shadow draws that part.
+ */
+async function castPoses(g, coarse, { bones, back }) {
+  const n = g.attributes.position.count, m = coarse.attributes.position.count, P = coarse.attributes.position, O = coarse.attributes.aOwn.array, t = coarse.index.count, T = g.index.count;
+  const pos = new Float32Array((n + 3 * m) * 3), ix = new Uint16Array(T + 3 * t), v = new Vector3(), a = new Vector3(), q = new Quaternion();
+  pos.set(g.attributes.position.array); ix.set(g.index.array);
+  for (const [k, name] of ['aLoaf', 'aCurl', 'aStretch'].entries()) {
+    await pause();
+    const D = coarse.attributes[name].array, to = bones[k + 1].map((b, i) => new Matrix4().compose(b.p, q.copy(b.q).multiply(back[i]), new Vector3(1, 1, 1)).multiply(new Matrix4().makeTranslation(bones[0][i].p.clone().negate())));
+    for (let i = 0; i < m; i++) {
+      v.set(D[i * 4], D[i * 4 + 1], D[i * 4 + 2]).divideScalar(50000);
+      if (!O[i * 4 + 2]) { const x = O[i * 4] / 255, y = O[i * 4 + 1] / 255, w = [x, 1 - x - y, y]; for (let b = 0; b < 3; b++) if (w[b] > 0) v.addScaledVector(a.fromBufferAttribute(P, i).applyMatrix4(to[b]), w[b]); }
+      v.toArray(pos, (n + k * m + i) * 3);
+    }
+    for (let i = 0; i < t; i++) ix[T + k * t + i] = coarse.index.array[i] + n + k * m;
+  }
+  await pause();
+  g.setAttribute('position', new BufferAttribute(pos, 3)); g.setIndex(new BufferAttribute(ix, 1)); g.setDrawRange(0, T);
+  g.computeBoundingSphere(); coarse.boundingSphere = g.boundingSphere;
+  return (k) => (k ? g.setDrawRange(T + (k - 1) * t, t) : g.setDrawRange(0, T));
+}
+
+/**
+ * A cat that breathes, blinks, flicks an ear, looks about and moves its tail, and now and then loafs,
+ * curls up to sleep or has a stretch (with the tails `sill` and `hanging`). bronze makes a still
  * statue instead. light: 'lamp' or 'moon', what falls on her coat. Returns at once; the body
  * appears when its file has arrived. `ready` tells when.
  */
@@ -185,20 +330,25 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
     uBreath: { value: 0 }, uHead: { value: 0 }, uEar: { value: new Vector2() }, uTail: { value: new Vector2(idle.from, 0) },
     uChest: { value: new Vector3(...(pose === 'sitting' ? [0, 0.03, -0.03] : [0.08, 0, -0.01])) }, uNeck: { value: new Vector3(...H.at) }, uEarAt: { value: new Vector3(0.03, 0.034, -0.006) },
     uSway: { value: new Vector3(...idle.sway) }, uCurl: { value: new Vector3(...idle.curl) }, uFlow: { value: new Vector3(...(pose === 'sitting' ? [0, -0.9, -0.2] : [0.8, -0.4, 0])) },
+    uMoved: { value: 0 }, uShut: { value: 0 }, uFace: { value: new Matrix3() }, uMix: { value: [0, 1, 2].map(() => new Vector4(1, 0, 0, 0)) }, uTurn: { value: [0, 1, 2].map(() => new Quaternion()) }, uMove: { value: [0, 1, 2].map(() => new Vector3()) }, uAlong: { value: pose === 'lying' ? 1 : 0 },
     uRim: { value: new Color(look.rim).multiplyScalar(look.rimGain) }, uRimEdge: { value: look.rimEdge }, tStrand: { value: bronze ? null : strandTex() },
   };
   const fur = (shell) => {
     const m = new MeshPhysicalMaterial({ color: 0x141114, roughness: look.roughness, sheen: look.sheen, sheenRoughness: 0.65, sheenColor: new Color(look.sheenColor).multiplyScalar(look.bloom), specularIntensity: 0.5 });
-    // the coat and the strand tips share one shader; `aShell` is 0 on the coat
-    m.defines = { ...m.defines, ...(pose === 'lying' && { FUR_ALONG_X: '' }) };
+    // the coat and the strand tips share one shader, and so do both cats; `aShell` is 0 on the coat
     if (shell) { m.transparent = true; m.depthWrite = false; } else m.blending = NoBlending;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uTips: { value: shell ? 1 : 0 } });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${FUR_VERT}`)
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
           vec3 furAt = position; vFurP = position; vFurN = normal; vFurL = aFur; vShell = 0.0;
-          vShell = aShell; furAt += (normal + uFlow * aShell) * aFur.x * aShell;
-          live(furAt, objectNormal);`)
+          vShell = aShell; vec3 flow = uFlow;
+          live(furAt, objectNormal);
+          // with the eyes shut the coat closes over them
+          vec3 eye = (position - uNeck) * uFace; eye.x = abs(eye.x) - 0.0212; eye.y -= 0.0055;
+          vFurL.x = max(vFurL.x, 0.0045 * uShut * aOwn.y * smoothstep(0.034, 0.02, length(eye.xy)) * smoothstep(0.02, 0.03, eye.z));
+          if (uMoved > 0.5) pose(furAt, objectNormal, flow);
+          furAt += (objectNormal + flow * aShell) * vFurL.x * aShell;`)
         .replace('#include <begin_vertex>', 'vec3 transformed = furAt;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FUR_FRAG}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -221,13 +371,14 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
           outgoingLight += uRim * furEdge * (0.35 + 1.1 * hairs) * (0.7 + 0.6 * vShell);
           #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => `fur${pose}`;
+    m.customProgramCacheKey = () => 'fur';
     return m;
   };
 
   // the face: eyes with slit pupils, a nose, whiskers
   const face = new Group(), lids = [];
   face.position.set(...H.at); face.rotation.set(H.pitch, H.yaw, H.roll, 'YXZ');
+  u.uFace.value.setFromMatrix4(new Matrix4().makeRotationFromEuler(face.rotation));     // times a row vector: into the face's own frame
   if (!bronze) {
     const iris = new MeshBasicMaterial({ map: once('iris', () => canvasTex(64, 64, (g, w) => {
       const r = g.createRadialGradient(w / 2, w / 2, 3, w / 2, w / 2, w / 2);
@@ -261,37 +412,75 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
     trimK.add(gold, new TorusGeometry(0.0505, 0.0036, 10, 40).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), along)), ...mid.toArray());
     trimK.add(gold, new CylinderGeometry(0.0095, 0.0095, 0.003, 20).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(-0.35, 0.1, 0.93).normalize())), ...mid.addScaledVector(low, 0.062).toArray());
   }
-  body.add(trimK.done());
+  const trim = trimK.done(); trim.userData.mid = pose === 'sitting' ? new Vector3(0, 0.3, 0.026) : new Vector3(-0.1, 0.113, 0.022); body.add(trim);
   body.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) { o.castShadow = true; o.receiveShadow = !bronze; } });
   body.visible = false;
-  const ready = Promise.resolve(after).then(cats).then((g) => {       // `after`: files that matter more
-    const shape = furry(g[pose].skin, makeTail(TAIL[tail]), pose);
+  let go = null, cast = 0;         // the mover, once there is something to move; the pose her shadow was last drawn in
+  const ready = Promise.resolve(after).then(cats).then(async (g) => {       // `after`: files that matter more
+    const poses = !bronze && TAILS[tail] && Object.values(TAILS[tail]);
+    const dress = async (part, seg, sides) => { const t = makeTail(TAIL[tail], seg, sides), f = furry(part.g, t, pose); if (!poses) return f; await pause(); return poseable(f, part.moves, t, poses); };
+    const shape = await dress(g[pose].skin);
     const m = new Mesh(shape, bronze ? new MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.38, metalness: 0.88 }) : fur(false));
     m.castShadow = m.receiveShadow = true; body.add(m);
     if (!bronze) {
-      const coarse = furry(g[pose].fur, makeTail(TAIL[tail], 32, 8), pose), layers = new InstancedBufferGeometry(); layers.setIndex(coarse.index);
+      await pause();
+      const coarse = await dress(g[pose].fur, 32, 8), layers = new InstancedBufferGeometry(); layers.setIndex(coarse.index);
       for (const k of Object.keys(coarse.attributes)) layers.setAttribute(k, coarse.attributes[k]);
       layers.setAttribute('aShell', new InstancedBufferAttribute(Float32Array.from({ length: SHELLS }, (_, i) => (i + 1) / SHELLS), 1));
       layers.instanceCount = SHELLS;
-      const tips = new Mesh(layers, fur(true)); tips.receiveShadow = true; body.add(tips);
+      const tips = new Mesh(layers, fur(true)); tips.receiveShadow = true;
+      if (poses) {
+        await pause();
+        go = mover(g[pose].rig, u, face, trim);
+        const show = await castPoses(shape, coarse, go); layers.boundingSphere = shape.boundingSphere;
+        m.onBeforeShadow = () => show(cast); m.onAfterShadow = () => show(0);
+      }
+      body.add(tips);
     }
     body.visible = true;
     return m;
   }).catch(() => null);
 
-  let was = 0, joy = 0, phase = idle.from;
+  let was = 0, joy = 0, phase = idle.from, air = idle.from;
   let blink = 2, slow = false, flick = 3 + Math.random() * 4, side = 1;
+  // from and to: numbers into POSES. `s` runs from 0 to 1 on the way, and `left` is the rest until she moves again
+  const any = ([a, b]) => a + Math.random() * (b - a);
+  let from = 0, to = 0, s = 1, take = 1, left = any(HABITS.base.stay), came = 0, lift = 0, held = false;
+  const sways = [0, 1, 2, 3].map((i) => (SWAYS[tail]?.[POSES[i]] ?? [idle.sway, idle.curl]).map((v) => new Vector3(...v))), habits = POSES.map((p) => HABITS[p]);
+  const chest = u.uMix.value[1], heads = u.uMix.value[2], hips = u.uMix.value[0];
+  const now4 = (w, k) => w.x * habits[0][k] + w.y * habits[1][k] + w.z * habits[2][k] + w.w * habits[3][k];
+  // Loaf is the pose between all the others, and her limbs only ever cross to and from it: she lies down
+  // before she curls up, wakes through it into a stretch, and gathers herself in it before she sits up.
+  const next = () => { const r = Math.random(); return to !== 1 ? 1 : came === 2 && r < 0.8 ? 3 : came === 3 ? (r < 0.7 ? 0 : 2) : r < 0.5 ? 2 : r < 0.8 ? 3 : 0; };
+  function sway() {
+    u.uSway.value.set(0, 0, 0); u.uCurl.value.set(0, 0, 0);
+    for (let i = 0; i < 4; i++) { const k = hips.getComponent(i); u.uSway.value.addScaledVector(sways[i][0], k); u.uCurl.value.addScaledVector(sways[i][1], k); }
+  }
   return {
     group, ready,
-    /** a stroke: the eyes close slowly and the tail quickens */
+    /** how much of each pose she is in just now, x to w: her own, loaf, curl, stretch */
+    mix: chest,
+    /** a stroke: the eyes close slowly and the tail quickens. Asleep, she lifts her head to see who it is */
     pet(now) { joy = now / 1000 + 3.2; },
+    /** One picture on. True when she has settled into another shape, so the lamps should draw her shadow again. */
     step(now) {
       const t = now / 1000, dt = Math.min(0.1, Math.max(0, t - was)), happy = joy > t; was = t;
-      u.uBreath.value = 0.02 * Math.sin(t * 1.4 + idle.from);
+      let settled = held; held = false;
+      if (go) {
+        if (s < 1) {
+          s = Math.min(1, s + dt / take);
+          if (cast !== to && s > 0.55) { cast = to; settled = true; }
+          if (s === 1) { settled = true; came = from; from = to; left = any(habits[to].stay); if (to === 1 && came > 1 && Math.random() < 0.8) left = 1 + Math.random() * 2; }
+        } else if (!happy && lift < 0.01 && (left -= dt) < 0) { to = next(); s = 0; take = habits[to].take * (0.9 + Math.random() * 0.25); }
+        const up = happy && s === 1 && to === 2 ? 1 : 0, before = lift; lift += (up - lift) * (1 - Math.exp(-dt * (up ? 3.2 : 1.6))); if (!up && lift < 0.004) lift = 0;
+        if (s < 1 || settled || lift !== before) { go.set(from, to, s, lift * lift * (3 - 2 * lift)); sway(); }
+      }
+      air = (air + dt * now4(chest, 'pace')) % (Math.PI * 2);
+      u.uBreath.value = now4(chest, 'breath') * Math.sin(air);
       phase = (phase + dt * (Math.PI * 2 / idle.period) * (happy ? 2.2 : 1)) % (Math.PI * 2); u.uTail.value.x = phase;
       // two slow waves that rarely agree, so the head wanders and never repeats itself
-      const drift = idle.head * (0.65 * Math.sin(t * 0.23 + idle.from) + 0.35 * Math.sin(t * 0.61));
-      u.uHead.value = drift; face.rotation.y = H.yaw + drift;
+      const drift = idle.head * now4(heads, 'head') * (0.65 * Math.sin(t * 0.23 + idle.from) + 0.35 * Math.sin(t * 0.61));
+      u.uHead.value = drift; if (go) go.look(drift); else face.rotation.y = H.yaw + drift;
       const f = (t - flick) / 0.42;
       if (f > 1) { flick = t + 5 + Math.random() * 5; side = Math.random() < 0.5 ? 0 : 1; }
       const e = f > 0 && f < 1 ? 0.5 * Math.sin(f * Math.PI) * Math.abs(Math.cos(f * Math.PI * 1.5)) : 0;
@@ -299,11 +488,21 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
       let open = 1;
       if (happy) open = 1 - Math.min(1, MathUtils.smoothstep(joy - t, 0, 0.5) * MathUtils.smoothstep(3.2 - (joy - t), 0, 0.6)) * 0.93;
       else if (t > blink) { const k = (t - blink) / (slow ? 1.8 : 0.24); open = k < 1 ? MathUtils.smoothstep(Math.abs(k * 2 - 1), 0, slow ? 0.8 : 1) : 1; if (k > 1) { blink = t + 2.5 + Math.random() * 4; slow = Math.random() < 0.3; } }
-      lids.forEach((l) => { l.scale.y = 0.86 * Math.max(0.05, open); });
+      eyes(Math.max(open * now4(heads, 'eyes'), 0.55 * lift));
+      return settled;
     },
-    /** For the photographs in the library: hold her still with an ear turned or the eyes partly shut. */
-    hold({ ear = 0, open = 1 } = {}) { u.uEar.value.set(ear, 0); lids.forEach((l) => { l.scale.y = 0.86 * Math.max(0.05, open); }); },
+    /**
+     * Hold her still, for the photographs in the library and for tests: an ear turned, the eyes partly shut,
+     * or a pose by its name ('base', 'loaf', 'curl', 'stretch'), or a moment `at` (0 to 1) on the way `to` another.
+     */
+    hold({ ear = 0, open = null, pose: a = 'base', to: b = a, at = 0, lift: up = 0 } = {}) {
+      u.uEar.value.set(ear, 0);
+      if (go) { from = POSES.indexOf(a); to = POSES.indexOf(b); s = from === to ? 1 : at; take = habits[to].take; left = any(habits[to].stay); cast = s > 0.55 ? to : from; held = true; go.set(from, to, s, up); go.look(0); sway(); }
+      eyes(open ?? now4(heads, 'eyes'));
+    },
   };
+  // shut altogether there is nothing of the eye to see
+  function eyes(open) { for (const l of lids) { l.visible = open > 0.03; l.scale.y = 0.86 * Math.max(0.05, open); } if (go) u.uShut.value = MathUtils.smoothstep(0.12 - open, 0, 0.12); }
 }
 
 // ---------- keepsakes ----------
