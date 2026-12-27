@@ -84,7 +84,9 @@ function startWell() {
   const FRONT_A = -Math.PI / 2 - 0.4;   // centre of the screens the projector plays on, a little left
 
   const canvas = document.getElementById('well');
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // the room is smoothed in the finish's own multisampled target; the screen itself only ever gets
+  // one flat picture, so smoothing it again would cost memory and time for nothing
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;

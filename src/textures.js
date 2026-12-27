@@ -16,22 +16,27 @@ export function mulberry(a) {
 export function perlin(size, fx, fy, octaves, seed) {
   const out = new Float32Array(size * size);
   const rnd = mulberry(seed);
+  // per column: the cell, its neighbour, the offset and its fade, worked out once per octave
+  const X0 = new Int32Array(size), X1 = new Int32Array(size), DX = new Float64Array(size), SX = new Float64Array(size);
   let amp = 1, total = 0;
   for (let o = 0; o < octaves; o++) {
     const nx = Math.min(size / 2, fx << o), ny = Math.min(size / 2, fy << o);
     const gx = new Float32Array(nx * ny), gy = new Float32Array(nx * ny);
     for (let i = 0; i < gx.length; i++) { const a = rnd() * Math.PI * 2; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * nx, x0 = Math.floor(u), dx = u - x0;
+      X0[x] = x0; X1[x] = (x0 + 1) % nx; DX[x] = dx; SX[x] = dx * dx * dx * (dx * (dx * 6 - 15) + 10);
+    }
     for (let y = 0; y < size; y++) {
       const v = (y / size) * ny, y0 = Math.floor(v), dy = v - y0, y1 = (y0 + 1) % ny;
-      const sy = dy * dy * dy * (dy * (dy * 6 - 15) + 10);
+      const sy = dy * dy * dy * (dy * (dy * 6 - 15) + 10), r0 = y0 * nx, r1 = y1 * nx, dy1 = dy - 1, row = y * size;
       for (let x = 0; x < size; x++) {
-        const u = (x / size) * nx, x0 = Math.floor(u), dx = u - x0, x1 = (x0 + 1) % nx;
-        const sx = dx * dx * dx * (dx * (dx * 6 - 15) + 10);
-        const a = y0 * nx + x0, b = y0 * nx + x1, c = y1 * nx + x0, d = y1 * nx + x1;
+        const x0 = X0[x], x1 = X1[x], dx = DX[x], sx = SX[x];
+        const a = r0 + x0, b = r0 + x1, c = r1 + x0, d = r1 + x1;
         const na = gx[a] * dx + gy[a] * dy, nb = gx[b] * (dx - 1) + gy[b] * dy;
-        const nc = gx[c] * dx + gy[c] * (dy - 1), nd = gx[d] * (dx - 1) + gy[d] * (dy - 1);
+        const nc = gx[c] * dx + gy[c] * dy1, nd = gx[d] * (dx - 1) + gy[d] * dy1;
         const top = na + (nb - na) * sx;
-        out[y * size + x] += (top + (nc + (nd - nc) * sx - top) * sy) * amp;
+        out[row + x] += (top + (nc + (nd - nc) * sx - top) * sy) * amp;
       }
     }
     total += amp; amp *= 0.5;
