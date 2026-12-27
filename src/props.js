@@ -17,6 +17,7 @@ const mats = {
   darkBrass: () => new MeshStandardMaterial({ color: 0x5a4526, roughness: 0.5, metalness: 0.85 }),
   oak: () => { const t = once('wood', () => wood(256)); return new MeshStandardMaterial({ color: 0xa58d78, map: t.map, bumpMap: t.surf, bumpScale: 1, roughnessMap: t.surf, roughness: 1 }); },
   pine: () => { const t = once('wood', () => wood(256)); return new MeshStandardMaterial({ color: new Color(0xf2d2a4).multiplyScalar(2.4), map: t.map, bumpMap: t.surf, bumpScale: 1.4, roughness: 0.85, emissive: 0x1c120a }); },
+  pineDark: () => { const m = mat('pine').clone(); m.color.multiplyScalar(0.74); m.emissive.set(0x120b06); return m; },
   iron: () => new MeshStandardMaterial({ color: 0x25272a, roughness: 0.55, metalness: 0.7 }),
   stone: () => new MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.34, metalness: 0.15 }),
   hide: () => { const t = once('leather', () => leather(256)).surf; return new MeshStandardMaterial({ color: 0x4d2116, bumpMap: t, bumpScale: 0.8, roughness: 0.52 }); },
@@ -74,7 +75,7 @@ const TAIL = {
  * A cat that breathes, blinks and moves its tail. bronze makes a still statue instead.
  * Returns at once; the body appears when its file has arrived. `ready` tells when.
  */
-export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, rim = 0xffb876 } = {}) {
+export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, rim = 0xffb876, rimGain = 0.16, rimEdge = 2.6 } = {}) {
   const group = new Group(), body = new Group();
   group.add(body);
   const u = { uT: { value: 0 }, uSway: { value: bronze ? 0 : 1 } };
@@ -89,12 +90,12 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, ri
         : 'transformed += objectNormal * uSway * 0.0016 * (0.5 + 0.5 * sin(uT * 1.7)) * smoothstep(0.3, 0.15, position.y);'}`);
     // light catching the edge of the fur
     if (!bronze) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-      float furEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
-      outgoingLight += vec3(${new Color(rim).toArray().map((v) => v.toFixed(3)).join(', ')}) * furEdge * 0.16;
+      float furEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${rimEdge.toFixed(2)});
+      outgoingLight += vec3(${new Color(rim).toArray().map((v) => v.toFixed(3)).join(', ')}) * furEdge * ${rimGain.toFixed(3)};
       #include <opaque_fragment>`);
   };
-  coat.onBeforeCompile = alive(false); coat.customProgramCacheKey = () => `cat${bronze}${rim}`;
-  const tailCoat = coat.clone(); tailCoat.onBeforeCompile = alive(true); tailCoat.customProgramCacheKey = () => `tail${bronze}${rim}`;
+  coat.onBeforeCompile = alive(false); coat.customProgramCacheKey = () => `cat${bronze}${rim}${rimGain}${rimEdge}`;
+  const tailCoat = coat.clone(); tailCoat.onBeforeCompile = alive(true); tailCoat.customProgramCacheKey = () => `tail${bronze}${rim}${rimGain}${rimEdge}`;
 
   const SEG = 48, SIDES = 10, tg = tube(TAIL[tail], 0.0135, SEG, SIDES);
   {
@@ -191,7 +192,12 @@ export function makeShip() {
   const deck = (l, w) => { const s = new Shape(); s.moveTo(-l, -w); s.lineTo(l * 0.72, -w); s.quadraticCurveTo(l * 0.95, -w * 0.7, l * 1.06, 0); s.quadraticCurveTo(l * 0.95, w * 0.7, l * 0.72, w); s.lineTo(-l, w); s.closePath(); return s; };
   const slab = (m, l, w, h, y) => k.add(m, new ExtrudeGeometry(deck(l, w), { depth: h, bevelEnabled: false, curveSegments: 10 }), 0, y, 0, -Math.PI / 2);
   slab(hull, 0.186, 0.026, 0.014, 0.05); slab(navy, 0.194, 0.0295, 0.026, 0.064); slab(white, 0.194, 0.0298, 0.0022, 0.09);
-  const box = new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), rnd = mulberry(8);
+  const ribs = (srgb) => canvasTex(128, 32, (g, w, h) => {      // corrugated steel, with a darker frame round each box
+    g.fillStyle = srgb ? '#e6e6e6' : '#999'; g.fillRect(0, 0, w, h);
+    for (let x = 6; x < w - 6; x += 9) { g.fillStyle = srgb ? 'rgba(0,0,0,.42)' : '#111'; g.fillRect(x, 3, 3, h - 6); g.fillStyle = srgb ? 'rgba(255,255,255,.5)' : '#fff'; g.fillRect(x + 4, 3, 3, h - 6); }
+    g.strokeStyle = srgb ? 'rgba(0,0,0,.6)' : '#333'; g.lineWidth = 3; g.strokeRect(1, 1, w - 2, h - 2);
+  }, srgb);
+  const box = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, map: ribs(true), bumpMap: ribs(false), bumpScale: 0.8 }), rnd = mulberry(8);
   const cols = ['#c8662c', '#2f6f73', '#d9b46a', '#355a92', '#a63a32', '#cfc8ba', '#41724e'].map((c) => new Color(c));
   for (let x = 0; x < 8; x++) for (let z = 0; z < 4; z++) for (let y = 0; y < 3 + (x % 3 === 1 ? 1 : 0) - (x > 6 ? 1 : 0); y++) {
     const g = new BoxGeometry(0.0305, 0.0118, 0.0128).toNonIndexed(), c = cols[Math.floor(rnd() * cols.length)], a = [];
@@ -211,16 +217,29 @@ export function makeShip() {
 export function makeCrates(names) {
   const k = kit(), pine = mat('pine');
   const crate = (s, x, y, z, turn, seed) => {
-    const c = Math.cos(turn), n = Math.sin(turn), put = (g, px, py, pz) => { g.rotateY(turn); k.add(pine, g, x + px * c + pz * n, y + py, z - px * n + pz * c); };
-    const rnd = mulberry(seed), slat = s / 5, t = s * 0.036;
-    const uv = (g, u) => { const a = g.attributes.uv; const ox = rnd(), oy = rnd(); for (let i = 0; i < a.count; i++) a.setXY(i, ox + a.getX(i) * u, oy + a.getY(i) * 0.12); return g; };
-    put(uv(new BoxGeometry(s * 0.95, s * 0.98, s * 0.95), 0.1), 0, s / 2, 0);
-    for (let i = 0; i < 5; i++) for (const f of [0, 1]) for (const e of [-1, 1]) {
-      const g = uv(new BoxGeometry(f ? t : s, slat * 0.93, f ? s : t), 0.8);
-      put(g, f ? e * s / 2 : 0, slat * (i + 0.5), f ? 0 : e * s / 2);
+    const c = Math.cos(turn), n = Math.sin(turn), put = (g, px, py, pz, m = pine) => { g.rotateY(turn); k.add(m, g, x + px * c + pz * n, y + py, z - px * n + pz * c); };
+    const rnd = mulberry(seed), slat = s / 5, t = s * 0.03, B = (w, h, d) => new RoundedBoxGeometry(w, h, d, 1, s * 0.006);
+    const uv = (g, along) => {       // each board shows its own stretch of the grain, running along it
+      const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, ox = rnd(), oy = rnd();
+      for (let i = 0; i < U.count; i++) {
+        const l = [P.getX(i), P.getY(i), P.getZ(i)], a = [0, 1, 2].filter((c) => c !== along).sort((c, d) => Math.abs(N.getComponent(i, c)) - Math.abs(N.getComponent(i, d)))[0];
+        U.setXY(i, ox + l[along] * 1.4, oy + l[a] * 1.6);
+      }
+      return g;
+    };
+    const dark = mat('pineDark');
+    put(new BoxGeometry(s * 0.86, s * 0.94, s * 0.86), 0, s / 2, 0, mat('iron'));
+    // boards set back between the posts and rails, with a gap to the dark between them
+    for (let i = 0; i < 5; i++) for (const e of [-1, 1]) {
+      put(uv(B(s * 0.86, slat * 0.9, t), 0), 0, slat * (i + 0.5), e * s * 0.45, dark);
+      put(uv(B(t, slat * 0.9, s * 0.86), 2), e * s * 0.45, slat * (i + 0.5), 0, dark);
     }
-    for (let i = 0; i < 5; i++) put(uv(new BoxGeometry(s * 1.03, t, slat * 0.93), 0.8), 0, s, -s / 2 + slat * (i + 0.5));
-    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const f of [0, 1]) put(uv(new BoxGeometry(f ? t : slat * 0.8, s, f ? slat * 0.8 : t), 0.5), f ? a * (s / 2 + t) : a * (s / 2 - slat * 0.4), s / 2, f ? b * (s / 2 - slat * 0.4) : b * (s / 2 + t));
+    for (const e of [-1, 1]) for (const y of [0.065, 0.935]) {
+      put(uv(B(s * 0.86, s * 0.12, s * 0.05), 0), 0, s * y, e * s * 0.478);
+      put(uv(B(s * 0.05, s * 0.12, s * 0.86), 2), e * s * 0.478, s * y, 0);
+    }
+    for (const a of [-1, 1]) for (const c2 of [-1, 1]) put(uv(B(s * 0.1, s, s * 0.1), 1), a * s * 0.462, s / 2, c2 * s * 0.462);
+    for (let i = 0; i < 5; i++) put(uv(B(s * 1.03, s * 0.036, slat * 0.92), 0), 0, s, -s / 2 + slat * (i + 0.5));
   };
   crate(0.56, 0, 0, 0, 0.32, 5); crate(0.35, 0.05, 0.575, -0.02, -0.18, 9);
   const g = k.done();
@@ -231,12 +250,25 @@ export function makeCrates(names) {
     c.globalCompositeOperation = 'destination-out'; const r = mulberry(text.length); for (let i = 0; i < 260; i++) { c.globalAlpha = r() * 0.6; c.fillRect(r() * 256, r() * 128, 1 + r() * 5, 1 + r() * 2); }
   });
   const ink = (text, sub, w) => new Mesh(new PlaneGeometry(w, w * 0.5), new MeshStandardMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.16, emissiveMap: inkTex(text, sub), map: inkTex(text, sub) }));
-  const a = ink(names[0], 'THIS SIDE UP', 0.34), b = ink(names[1] || names[0], 'HANDLE WITH CARE', 0.22);
-  a.position.set(Math.sin(0.32) * 0.293, 0.28, Math.cos(0.32) * 0.293); a.rotation.y = 0.32;
-  b.position.set(0.05 + Math.sin(-0.18) * 0.183, 0.75, -0.02 + Math.cos(-0.18) * 0.183); b.rotation.y = -0.18;
+  const a = ink(names[0], 'THIS SIDE UP', 0.36), b = ink(names[1] || names[0], 'HANDLE WITH CARE', 0.22);
+  a.position.set(Math.sin(0.32) * 0.2635, 0.28, Math.cos(0.32) * 0.2635); a.rotation.y = 0.32;
+  b.position.set(0.05 + Math.sin(-0.18) * 0.166, 0.75, -0.02 + Math.cos(-0.18) * 0.166); b.rotation.y = -0.18;
   g.add(a, b);
   return g;
 }
+
+// three strands plaited over one another, as a strip that repeats along x
+const braid = (light, mid, dark, srgb = true) => {
+  const t = canvasTex(64, 32, (g) => {
+    g.fillStyle = dark; g.fillRect(0, 0, 64, 32);
+    for (let i = -1; i < 5; i++) for (const up of [0, 1]) {
+      const x = i * 16 + up * 8; g.save(); g.translate(x + 8, up ? 23 : 9); g.rotate(up ? -0.62 : 0.62);
+      g.fillStyle = mid; g.beginPath(); g.ellipse(0, 0, 12, 5.4, 0, 0, 7); g.fill();
+      g.fillStyle = light; for (const y of [-2.6, 0, 2.6]) g.fillRect(-8, y - 0.6, 16, 1.2); g.restore();
+    }
+  }, srgb);
+  t.wrapS = t.wrapT = 1000; return t;
+};
 
 /** A nón lá, the palm-leaf hat of Vietnam. */
 export function makeHat() {
@@ -244,9 +276,15 @@ export function makeHat() {
     const r = mulberry(3); g.fillStyle = '#d9c08a'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,238,190' : '120,86,40'},${0.05 + r() * 0.16})`; g.fillRect(r() * w, 0, 1 + r() * 5, h); }
     for (let i = 1; i < 15; i++) { g.fillStyle = 'rgba(92,62,28,.55)'; g.fillRect(0, (i / 15) * h, w, 1.6); g.fillStyle = 'rgba(255,240,200,.35)'; g.fillRect(0, (i / 15) * h + 2, w, 1.2); }
-  }) });
+  }), bumpScale: 1.6, bumpMap: canvasTex(512, 256, (g, w, h) => {
+    // palm leaves laid from the tip outwards, stitched over bamboo hoops
+    const r = mulberry(5); g.fillStyle = '#777'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(255,255,255,${0.1 + r() * 0.35})`; g.fillRect(x, 0, 2, h); g.fillStyle = `rgba(0,0,0,${0.2 + r() * 0.35})`; g.fillRect(x + 3, 0, 1, h); }
+    for (let i = 1; i < 16; i++) { const y = (i / 16) * h; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(0, y - 2, w, 3); g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, y + 1, w, 2); for (let x = i % 2 ? 0 : 4; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x, y - 2, 3, 3); } }
+  }, false) });
   k.add(palm, new CylinderGeometry(0.004, 0.2, 0.15, 64, 6, true), 0, 0.075, 0);
-  k.add(mat('darkBrass'), new TorusGeometry(0.2, 0.0028, 6, 64), 0, 0, 0, Math.PI / 2);
+  const cane = braid('#c79a5a', '#8f6630', '#2c1a0a'), caneBump = braid('#fff', '#999', '#222', false); cane.repeat.set(26, 1); caneBump.repeat.set(26, 1);
+  k.add(new MeshStandardMaterial({ map: cane, bumpMap: caneBump, bumpScale: 1.5, roughness: 0.7 }), new TorusGeometry(0.2, 0.0056, 8, 72), 0, 0, 0, Math.PI / 2);
   const silk = new MeshStandardMaterial({ color: 0xa63a4a, roughness: 0.6, side: DoubleSide });
   k.add(silk, tube([[-0.13, 0.045, 0.02], [-0.09, -0.05, 0.08], [-0.02, -0.1, 0.1], [0.06, -0.06, 0.08], [0.13, 0.045, 0.02]], 0.004, 30, 5));
   return k.done();
@@ -283,10 +321,11 @@ export function makeTrophy() {
 
 /** A jar of brushes and pencils. */
 export function makeBrushes() {
-  const k = kit(), clay = new MeshStandardMaterial({ color: 0x2f5a5c, roughness: 0.28 }), r = mulberry(12);
+  const speck = canvasTex(128, 128, (g) => { const q = mulberry(4); g.fillStyle = '#888'; g.fillRect(0, 0, 128, 128); for (let y = 0; y < 128; y += 3) { g.fillStyle = `rgba(${q() > 0.5 ? '255,255,255' : '0,0,0'},${q() * 0.2})`; g.fillRect(0, y, 128, 2); } for (let i = 0; i < 700; i++) { g.fillStyle = q() > 0.5 ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.4)'; g.fillRect(q() * 128, q() * 128, 1 + q() * 2, 1); } }, false);
+  const k = kit(), clay = new MeshStandardMaterial({ color: 0x4b7470, roughness: 0.97, bumpMap: speck, bumpScale: 1.4 }), r = mulberry(12);
   k.add(clay, new LatheGeometry([[0, 0.002], [0.034, 0], [0.041, 0.02], [0.04, 0.07], [0.034, 0.088], [0.037, 0.096], [0.033, 0.096], [0.031, 0.088], [0.035, 0.07], [0.034, 0.02], [0, 0.01]].map((p) => new Vector2(...p)), 36));
-  const paint = ['#c8662c', '#355a92', '#d9b46a', '#a63a32', '#41724e', '#ded6c4'].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.55 }));
-  const hair = new MeshStandardMaterial({ color: 0x3a2414, roughness: 0.9 });
+  const paint = ['#c8662c', '#355a92', '#d9b46a', '#a63a32', '#41724e', '#ded6c4'].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.22 }));      // lacquered handles
+  const hair = new MeshStandardMaterial({ color: 0x4a2f1a, roughness: 1 });
   for (let i = 0; i < 9; i++) {
     const a = i * 0.7 + r(), lean = 0.13 + r() * 0.14, l = 0.13 + r() * 0.06;
     const at = (g, m, y) => { g.translate(0, y, 0); g.rotateZ(-lean); g.rotateY(a); g.translate(Math.cos(a) * 0.006, 0.02, -Math.sin(a) * 0.006); k.add(m, g); };
@@ -334,17 +373,37 @@ export function makeRug(radius) {
       [[1, a1], [-1, a2]].forEach(([s, col]) => { g.fillStyle = col; g.beginPath(); g.moveTo(c, c); g.lineTo(...tip); g.lineTo(c + Math.sin(a + s * Math.PI / n) * wide, c - Math.cos(a + s * Math.PI / n) * wide); g.fill(); }); } };
     star(8, Math.PI / 8, R - 118, 40, '#6d2a20', '#4a1a16'); star(4, Math.PI / 4, R - 92, 46, '#9a7236', '#5d4420'); star(4, 0, R - 68, 42, '#ecd9a8', '#b98a45');
     g.fillStyle = '#3a1512'; g.beginPath(); g.arc(c, c, 13, 0, 7); g.fill(); ring(13, '#ecd9a8', 3);
-    g.fillStyle = '#ecd9a8'; g.font = '800 34px "Big Shoulders", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ecd9a8'; g.font = '900 44px "Big Shoulders", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     ['N', 'E', 'S', 'W'].forEach((t, i) => { const a = (i * Math.PI) / 2; g.fillText(t, c + Math.sin(a) * (R - 48), c - Math.cos(a) * (R - 48)); });
-    // the weave, and years of feet
-    const r = mulberry(21); for (let y = 0; y < S; y += 2) { g.fillStyle = `rgba(0,0,0,${0.1 + r() * 0.12})`; g.fillRect(0, y, S, 1); } for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,220,170' : '0,0,0'},${r() * 0.07})`; g.fillRect(r() * S, r() * S, 2 + r() * 16, 1); }
+    // Woven, not printed: the drawing is taken up yarn by yarn, so its lines come out a little
+    // ragged and every tuft has its own shade
+    const src = g.getImageData(0, 0, S, S), out = g.createImageData(S, S), r = mulberry(21), A = src.data, D = out.data;
+    for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 2) {
+      const sx = Math.min(S - 1, Math.max(0, x + Math.round((r() - 0.5) * 2.2))), sy = Math.min(S - 1, Math.max(0, y + Math.round((r() - 0.5) * 2.2))), q = (sy * S + sx) * 4, v = 0.54 + r() * 0.3;
+      const grey = (A[q] * 0.3 + A[q + 1] * 0.55 + A[q + 2] * 0.15) * 0.3;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) { if (y + j >= S) continue; const o = ((y + j) * S + x + i) * 4, e = v * (j === 2 ? 0.7 : 1); for (let c = 0; c < 3; c++) D[o + c] = (A[q + c] * 0.7 + grey) * e; D[o + 3] = 255; }
+    }
+    g.putImageData(out, 0, 0);
   });
-  const weave = canvasTex(64, 64, (g) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = (x + y) % 2 ? '#aaa' : '#555'; g.fillRect(x * 4, y * 4, 4, 4); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x * 4 + 1, y * 4 + 1, 2, 2); } }, false);
-  weave.wrapS = weave.wrapT = 1000; weave.repeat.set(18, 18);
-  const m = new Mesh(new CircleGeometry(radius, 96).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, bumpMap: weave, bumpScale: 0.9, roughness: 0.95 }));
-  const edge = new Mesh(new TorusGeometry(radius - 0.004, 0.008, 6, 96).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x2a100d, roughness: 1 }));
-  m.position.y = 0.011; edge.position.y = 0.006; m.receiveShadow = edge.receiveShadow = true;
-  const g = new Group(); g.add(m, edge); return g;
+  const pile = canvasTex(128, 128, (g) => {
+    const r = mulberry(8);
+    for (let y = 0; y < 128; y += 8) for (let x = 0; x < 128; x += 8) { const v = 90 + r() * 70, o = (y / 8) % 2 ? 4 : 0; g.fillStyle = '#1c1c1c'; g.fillRect(x, y, 8, 8); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.ellipse(x + 4, y + 4, (x + o) % 16 ? 3.8 : 3, 3.4, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + 2, y + 2, 3, 2); }
+  }, false);
+  pile.wrapS = pile.wrapT = 1000; pile.repeat.set(14, 14);
+  const THICK = 0.014, BAND = 0.03, inner = radius - BAND;
+  const m = new Mesh(new CircleGeometry(inner, 96).rotateX(-Math.PI / 2), new MeshStandardMaterial({ map, bumpMap: pile, bumpScale: 2.2, roughness: 0.94 }));
+  m.position.y = THICK;
+  // a plaited edge, a touch higher than the pile and rounded down to the floor
+  const rope = braid('#7d4c2c', '#4a2013', '#120705'), ropeBump = braid('#fff', '#999', '#111', false); rope.repeat.set(58, 2); ropeBump.repeat.set(58, 2);
+  const edge = new Mesh(new TorusGeometry(inner + BAND / 2, BAND * 0.62, 10, 160).rotateX(Math.PI / 2).scale(1, 0.5, 1), new MeshStandardMaterial({ map: rope, bumpMap: ropeBump, bumpScale: 2, roughness: 0.92 }));
+  edge.position.y = 0.0085; m.receiveShadow = edge.receiveShadow = true;
+  // the floor darkens where the edge meets it
+  const W = radius * 2.3, shade = new Mesh(new PlaneGeometry(W, W).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(256, 256, (g, w) => {
+    const e = (radius / W) * w, l = g.createRadialGradient(w / 2, w / 2, e * 0.9, w / 2, w / 2, e * 1.13);
+    l.addColorStop(0, 'rgba(0,0,0,.9)'); l.addColorStop(0.45, 'rgba(0,0,0,.8)'); l.addColorStop(0.62, 'rgba(0,0,0,.38)'); l.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = l; g.fillRect(0, 0, w, w);
+  }) }));
+  shade.position.set(0.012, 0.003, 0.02); shade.renderOrder = -1;
+  const g = new Group(); g.add(shade, m, edge); return g;
 }
 
 // ---------- the hallway ----------

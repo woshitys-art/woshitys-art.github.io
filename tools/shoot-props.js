@@ -1,14 +1,16 @@
 // Built only for tools/shoot-props.html: one warm lamp from above, as in the library.
 import { ACESFilmicToneMapping, Box3, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
 import { RoundedBoxGeometry } from 'three-addons/geometries/RoundedBoxGeometry.js';
+import { leather } from '../src/textures.js';
 import * as P from '../src/props.js';
 
 // a few plain books lying flat, spines to the front
 function makeStack(covers) {
   const k = P.kit(), page = new MeshStandardMaterial({ color: 0xb9a985, roughness: 0.95 }), gilt = new MeshStandardMaterial({ color: 0xb08a48, roughness: 0.4, metalness: 0.8 });
+  const hide = leather(256).surf; hide.wrapS = hide.wrapT = 1000; hide.repeat.set(3, 1);
   let y = 0;
   covers.forEach(([color, w, t, x, turn]) => {
-    const skin = new MeshStandardMaterial({ color, roughness: 0.75 }), put = (m, g, px, py, pz) => k.add(m, g.translate(px, py, pz).rotateY(turn), x, y, 0);
+    const skin = new MeshStandardMaterial({ color, roughness: turn > 0 ? 0.62 : 0.95, bumpMap: hide, bumpScale: turn > 0 ? 1.4 : 0.6 }), put = (m, g, px, py, pz) => k.add(m, g.translate(px, py, pz).rotateY(turn), x, y, 0);
     put(page, new RoundedBoxGeometry(w - 0.012, t - 0.01, 0.17, 1, 0.002), 0, t / 2, -0.006);
     for (const h of [0.0025, t - 0.0025]) put(skin, new RoundedBoxGeometry(w, 0.005, 0.18, 2, 0.002), 0, h, 0);
     put(skin, new RoundedBoxGeometry(w, t, 0.016, 4, 0.007), 0, t / 2, 0.088);
@@ -38,8 +40,8 @@ export async function shoot(into) {
     // the tightest frame round it, as a view offset
     const v = new Vector3(); let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
     o.updateMatrixWorld(true); o.traverse((m) => { const p = m.geometry?.attributes.position; if (p) for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).project(cam); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); } });
-    const F = 2000, px = [(x0 * 0.5 + 0.5) * F - 8, (0.5 - y1 * 0.5) * F - 8, (x1 - x0) * F / 2 + 16, (y1 - y0) * F / 2 + 16], k = 512 / Math.max(px[2], px[3]);
+    const F = 2000, px = [(x0 * 0.5 + 0.5) * F - 8, (0.5 - y1 * 0.5) * F - 8, (x1 - x0) * F / 2 + 16, (y1 - y0) * F / 2 + 9], k = 512 / Math.max(px[2], px[3]);
     cam.setViewOffset(F, F, ...px); r.setSize(Math.round(px[2] * k), Math.round(px[3] * k)); r.render(s, cam);
-    const el = r.domElement; el.id = id; el.dataset.h = ((px[3] - 16) / F * 2 * Math.tan(Math.PI / 30) * D).toFixed(3); into.append(el);
+    const el = r.domElement; el.id = id; el.dataset.h = ((px[3] - 9) / F * 2 * Math.tan(Math.PI / 30) * D).toFixed(3); into.append(el);
   }
 }

@@ -345,7 +345,7 @@ function startHall() {
   });
   // a plant past the far end of the bench, kept below the sill
   let plant = null;
-  if (bays.length) { plant = makePalm(9); plant.group.scale.setScalar(0.56); plant.group.add(ground(0.9)); stand(plant.group, bays[0] - 1.38 / RO, RO - 0.42); }
+  if (bays.length) { plant = makePalm(9); plant.group.scale.setScalar(0.56); plant.group.add(ground(1.05, 1.05, 1)); stand(plant.group, bays[0] - 1.38 / RO, RO - 0.42); }
   // low ropes before the first two works on the right
   hung.filter((o) => o.p.wall === 'outer' && o.a).slice(0, 2).forEach((o) => { const r = makeRope(o.w + 0.35); stand(r, o.p.th, RO - 0.85); r.lookAt(0, 0, 0); });
   // a raised brass number beside each work, set flush to the curve of the wall
@@ -367,7 +367,7 @@ function startHall() {
   let cat = null;
   if (moon) {
     const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
-    cat = makeCat({ pose: 'sitting', tail: 'sill', rim: 0x9fc2f5 });
+    cat = makeCat({ pose: 'sitting', tail: 'sill', rim: 0xc3d0e2, rimGain: 0.11, rimEdge: 3.4 });
     cat.group.position.set(CAT.x, CAT.y, CAT.z); cat.group.rotation.y = Math.PI / 2 - 0.12; cat.group.scale.setScalar(CAT.scale);
     sill.add(cat.group);
     const box = new Mesh(new BoxGeometry(0.42, 0.56, 0.3)); box.visible = false; box.userData.pet = true;

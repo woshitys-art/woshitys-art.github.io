@@ -86,26 +86,35 @@ export function makeMap(src, w, h) {
  * fill() once the room is up, so they never hold up its first frame.
  */
 export function makePolaroids(photos) {
-  const n = photos.length, W = 512, H = 128, cell = 102, g = new Group(), r = mulberry(14);
+  const n = photos.length, W = 512, H = 128, cell = 102, g = new Group();
   if (!n) return { group: g, fill() {} };
   let ctx;
-  const map = canvasTex(W, H, (c) => { ctx = c; c.fillStyle = '#b9b09c'; c.fillRect(0, 0, W, H); for (let i = 0; i < 5; i++) { c.fillStyle = '#23201c'; c.fillRect(i * cell + 8, 8, cell - 16, 88); } });
+  const map = canvasTex(W, H, (c) => { ctx = c; c.fillStyle = '#d2cab8'; c.fillRect(0, 0, W, H); for (let i = 0; i < 5; i++) { c.fillStyle = '#23201c'; c.fillRect(i * cell + 13, 13, cell - 26, 76); } });
   const m = new MeshStandardMaterial({ map, color: 0xa9a296, roughness: 0.7, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.05 });
-  const k = kit();
+  const k = kit(), tape = own('tape', { color: 0x8d7c58, roughness: 0.9, transparent: true, opacity: 0.82 }), pin = own('pin', { color: 0x9a7434, roughness: 0.35, metalness: 0.9 });
+  const soft = new MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTex(64, 64, (c, w) => { c.filter = 'blur(5px)'; c.fillStyle = 'rgba(0,0,0,.85)'; c.fillRect(11, 11, w - 22, w - 22); }) });
+  // each hangs a little differently: its own height, a tilt of three to six degrees, tape or a tack
+  const LIFT = [0.045, -0.075, 0.07, -0.03, 0.085], TILT = [-4.2, 3.4, -3.1, 5.6, -5], GAP = [0, 0.235, 0.44, 0.7, 0.925];
+  const hang = (m, geo, x, y, z, tilt, h, taped) => {
+    const t = (tilt * Math.PI) / 180, up = h / 2 - 0.012, tx = x - Math.sin(t) * up, ty = y + Math.cos(t) * up, w = geo.parameters.width;
+    k.add(soft, new PlaneGeometry(w * 1.42, h * 1.36), x + 0.012, y - 0.016, z - 0.004, 0, 0, t);
+    k.add(m, geo, x, y, z, 0, 0, t);
+    if (taped) k.add(tape, new PlaneGeometry(0.075, 0.026), tx, ty + 0.006, z + 0.002, 0, 0, t + 0.12);
+    else { k.add(pin, new CylinderGeometry(0.0085, 0.0085, 0.003, 12), tx, ty, z + 0.004, Math.PI / 2); k.add(pin, new SphereGeometry(0.0055, 10, 6), tx, ty, z + 0.007); }
+  };
+  const mid = GAP[n - 1] / 2;
   photos.forEach((_, i) => {
-    const p = new PlaneGeometry(0.17, 0.213), uv = p.attributes.uv; for (let v = 0; v < 4; v++) uv.setX(v, ((i + uv.getX(v)) * cell) / W);
-    const x = (i - (n - 1) / 2) * 0.215, y = (r() - 0.5) * 0.07;
-    k.add(m, p, x, y, 0.006 + i * 0.0006, 0, 0, (r() - 0.5) * 0.24);
-    k.add(dullBrass(), new SphereGeometry(0.008, 8, 6), x, y + 0.092, 0.012);
+    const p = new PlaneGeometry(0.18, 0.226), uv = p.attributes.uv; for (let v = 0; v < 4; v++) uv.setX(v, ((i + uv.getX(v)) * cell) / W);
+    hang(m, p, GAP[i] - mid, LIFT[i], 0.008 + i * 0.0012, TILT[i], 0.226, i % 2 === 0);
   });
-  for (const [x, y, z] of [[-n * 0.1 - 0.16, -0.03, 0.1], [n * 0.1 + 0.15, 0.04, -0.12]]) { k.add(paper(), new PlaneGeometry(0.13, 0.13), x, y, 0.005, 0, 0, z); k.add(dullBrass(), new SphereGeometry(0.008, 8, 6), x, y + 0.05, 0.01); }
+  hang(paper(), new PlaneGeometry(0.13, 0.13), -mid - 0.2, -0.05, 0.008, 5.2, 0.13, false); hang(paper(), new PlaneGeometry(0.12, 0.14), mid + 0.19, -0.04, 0.008, -3.6, 0.14, true);
   g.add(still(k.done()));
   return {
     group: g,
     fill() {
       photos.forEach((src, i) => { const img = new Image(); img.onload = () => {
-        const w = cell - 16, h = 88, s = Math.max(w / img.width, h / img.height), x = i * cell + 8;
-        ctx.save(); ctx.beginPath(); ctx.rect(x, 8, w, h); ctx.clip(); ctx.filter = 'sepia(.35) brightness(.85)'; ctx.drawImage(img, x + (w - img.width * s) / 2, 8 + (h - img.height * s) * 0.3, img.width * s, img.height * s); ctx.restore(); map.needsUpdate = true;
+        const w = cell - 26, h = 76, s = Math.max(w / img.width, h / img.height), x = i * cell + 13;
+        ctx.save(); ctx.beginPath(); ctx.rect(x, 13, w, h); ctx.clip(); ctx.filter = 'sepia(.35) brightness(.85)'; ctx.drawImage(img, x + (w - img.width * s) / 2, 13 + (h - img.height * s) * 0.3, img.width * s, img.height * s); ctx.restore(); map.needsUpdate = true;
       }; img.src = src; });
     },
   };
@@ -165,7 +174,7 @@ export function makeRope(w) {
   const k = kit(), brass = dullBrass(), H = 0.62;
   for (const s of [-1, 1]) {
     k.add(brass, lathe([[0, 0], [0.11, 0], [0.11, 0.01], [0.03, 0.026], [0.013, 0.05], [0.013, H], [0.02, H + 0.004], [0.022, H + 0.02], [0.012, H + 0.036], [0, H + 0.04]], 24), s * w / 2, 0, 0);
-    const c = ground(0.4, 0.4, 0.6); c.position.x = s * w / 2; k.shade = [...(k.shade || []), c];
+    const c = ground(0.42, 0.42, 1); c.position.x = s * w / 2; k.shade = [...(k.shade || []), c];
   }
   const pts = Array.from({ length: 13 }, (_, i) => { const u = i / 6 - 1; return [u * (w / 2 - 0.016), H - 0.03 - 0.2 * (1 - u * u), 0]; });
   k.add(own('velvet', { color: 0x3c0f18, roughness: 1 }), tube(pts, 0.016, 30, 8));

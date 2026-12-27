@@ -411,7 +411,8 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
 
 /* the page block: ivory leaves set back a little inside the boards. The lines run the way the leaves lie */
 .b3 .edge { top: 1.1%; height: 97.8%; transform: rotateY(90deg) translateZ(calc(var(--W) / 2 - 4px));
-  background: linear-gradient(90deg, rgba(58, 36, 16, .62), rgba(58, 36, 16, .06) 26% 74%, rgba(58, 36, 16, .5)), linear-gradient(rgba(255, 238, 204, .28), transparent 30%, rgba(48, 28, 12, .5)), var(--stack-v) 0 0 / 64px, #e6d8b9; }
+  background: linear-gradient(90deg, rgba(40, 23, 9, .72), rgba(58, 36, 16, .12) 28% 70%, rgba(40, 23, 9, .62)), linear-gradient(rgba(255, 226, 176, .1), rgba(60, 36, 14, .16) 34%, rgba(38, 21, 8, .62)),
+    repeating-linear-gradient(90deg, rgba(92, 60, 26, .34) 0 1px, transparent 1px 3px), var(--stack-v) 0 0 / 64px, #c9ae7c; background-blend-mode: normal, normal, normal, multiply; }
 .b3 .top { top: calc(var(--T) / -2 + 1.1%); width: calc(100% - 4px);
   background: linear-gradient(rgba(58, 36, 16, .5), transparent 24% 76%, rgba(58, 36, 16, .4)), var(--stack-h) 0 0 / 64px, #efe2c4; }
 
@@ -441,19 +442,20 @@ html:not(.no3d) .stage:not(.ready) .mask > span { transform: translateY(108%); }
   filter: brightness(calc(.34 + .72 * var(--lit, .5))); }
 .slot.prop img.mirror { bottom: auto; top: 100%; transform: translateX(-50%) translateZ(calc(var(--W) / 2)) scaleY(-1); opacity: .16;
   -webkit-mask-image: linear-gradient(0deg, #000, transparent 34%); mask-image: linear-gradient(0deg, #000, transparent 34%); }
-.slot.prop > .contact { width: 92%; margin-left: -46%; height: 15px; margin-top: -4px; }
+.slot.prop > .contact { width: 94%; margin-left: -47%; height: 20px; margin-top: -5px; background: radial-gradient(50% 34% at 50% 22%, #000, transparent), radial-gradient(54% 100% at 50% 10%, rgba(0, 0, 0, .9), rgba(0, 0, 0, .42) 55%, transparent); }
 /* the wood darkens softly under and round a keepsake, and the wall behind it a little */
 .slot.prop::before { content: ""; position: absolute; left: -9%; right: -9%; top: calc(100% - 26px); height: 62px; pointer-events: none; transform: translateZ(calc(var(--W) / 2 - 4px));
-  background: radial-gradient(50% 50% at 50% 46%, rgba(0, 0, 0, .74), rgba(0, 0, 0, .34) 52%, transparent); }
+  background: radial-gradient(50% 50% at 50% 46%, rgba(0, 0, 0, .84), rgba(0, 0, 0, .42) 52%, transparent); }
 
 /* the second row, out of the lamp's reach */
 .behind { position: absolute; left: 0; width: 520%; bottom: calc(22% + 6px); height: calc(var(--H) * .8); background: 0 100% / auto 100% repeat-x; opacity: .62; pointer-events: none; transition: transform .7s var(--ease);
   -webkit-mask-image: linear-gradient(transparent, #000 40%, rgba(0, 0, 0, .55)); mask-image: linear-gradient(transparent, #000 40%, rgba(0, 0, 0, .55)); }
 
 /* small brass holders along the front edge of the shelf */
-.lip { position: absolute; left: 50%; top: calc(100% + var(--lip, 59px)); transform: translateX(-50%); min-width: 30px; padding: 0 9px; height: 19px; line-height: 18px; border-radius: 2px; pointer-events: none; text-align: center; white-space: nowrap;
+.lip { position: absolute; left: 50%; top: calc(100% + var(--lip, 59px)); transform: translateX(-50%); min-width: 32px; padding: 0 12px; height: 19px; line-height: 18px; border-radius: 2px; pointer-events: none; text-align: center; white-space: nowrap;
   font-family: var(--display); font-weight: 600; font-size: 12.5px; letter-spacing: .09em; text-transform: uppercase; color: #2a1c0b;
-  background: linear-gradient(#c4a467, #8a6a38 55%, #6b5029); box-shadow: inset 0 0 0 1px rgba(40, 24, 8, .7), inset 0 0 0 2px rgba(255, 226, 170, .22), 0 2px 4px rgba(0, 0, 0, .7); filter: brightness(calc(.55 + .5 * var(--lit, .5))); transition: filter .7s var(--ease); }
+  background: radial-gradient(circle at 4.5px 50%, #2a1a08 1px, #d9bb7c 1.4px 1.9px, transparent 2.3px), radial-gradient(circle at calc(100% - 4.5px) 50%, #2a1a08 1px, #d9bb7c 1.4px 1.9px, transparent 2.3px), linear-gradient(#c4a467, #8a6a38 55%, #6b5029);
+  box-shadow: inset 0 0 0 1px rgba(40, 24, 8, .7), inset 0 1px 0 1px rgba(255, 232, 184, .3), 0 0 5px 2px rgba(0, 0, 0, .55), 0 4px 6px rgba(0, 0, 0, .85); filter: brightness(calc(.55 + .5 * var(--lit, .5))); transition: filter .7s var(--ease); }
 
 /* paper: a little tooth, a gutter shadow and a curl highlight while turning */
 .pg.paper, .pg.inside, .pg.end { background-color: #efe5d0; background-image: var(--paper), linear-gradient(rgba(255, 236, 200, .28), transparent 40%, rgba(90, 60, 28, .12)), linear-gradient(90deg, rgba(0,0,0,.05), transparent 12%, transparent 88%, rgba(0,0,0,.04)); }
