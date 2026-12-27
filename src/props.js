@@ -47,7 +47,7 @@ export function kit() {
 export const tube = (pts, r, seg = 40, sides = 8) => new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3(...p))), seg, r, sides);
 
 // ---------- the cat ----------
-const cats = once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); }).then((buf) => {
+const cats = () => once('cats', () => fetch('models/cats.bin').then((r) => { if (!r.ok) throw new Error('cats'); return r.arrayBuffer(); }).then((buf) => {
   const d = new DataView(buf), out = []; let o = 0;
   for (let m = 0; m < 4; m++) {
     const n = d.getUint32(o, true), t = d.getUint32(o + 4, true); o += 8;
@@ -179,7 +179,7 @@ const IDLE = {
  * statue instead. light: 'lamp' or 'moon', what falls on her coat. Returns at once; the body
  * appears when its file has arrived. `ready` tells when.
  */
-export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, light = 'lamp' } = {}) {
+export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, light = 'lamp', after = null } = {}) {
   const group = new Group(), body = new Group(), H = HEAD[pose], idle = IDLE[tail], look = COATS[light];
   group.add(body);
   const u = {
@@ -266,7 +266,7 @@ export function makeCat({ pose = 'sitting', tail = 'wrapped', bronze = false, li
   body.add(trimK.done());
   body.traverse((o) => { if (o.isMesh && !o.material.isMeshBasicMaterial) { o.castShadow = true; o.receiveShadow = !bronze; } });
   body.visible = false;
-  const ready = cats.then((g) => {
+  const ready = Promise.resolve(after).then(cats).then((g) => {       // `after`: files that matter more
     const shape = furry(g[pose].skin, makeTail(TAIL[tail]), pose);
     const m = new Mesh(shape, bronze ? new MeshStandardMaterial({ color: 0x6b4a26, roughness: 0.38, metalness: 0.88 }) : fur(false));
     m.castShadow = m.receiveShadow = true; body.add(m);

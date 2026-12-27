@@ -23,10 +23,11 @@ import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } 
 import { makeBookend, makeCable, makeCans, makeConduit, makeLamp, makeMap, makePolaroids, makeRolls, makeSocket, makeStool } from './clutter.js';
 import './boot.js';
 import { artworks, projects, books } from './data.js';
+import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
-import { keepsakesAhead, openBook } from './book.js';
+import { keepsakesAhead, openBook, readyLibrary } from './book.js';
 import { openProject } from './viewer.js';
-import { ask, fetchAhead, go, isCovered, sideways, takeNote, turnFirst } from './turn.js';
+import { ask, fetchAhead, go, isCovered, prepare, prepared, sideways, takeNote, turnFirst } from './turn.js';
 
 const TAPE_R = 0.185;           // radius of a project's film reel
 const MAX_REELS = 12;           // reels the shelf can hold; later projects open from their button
@@ -88,6 +89,7 @@ function startWell() {
   // the room is smoothed in the finish's own multisampled target; the screen itself only ever gets
   // one flat picture, so smoothing it again, or a depth of its own, would cost memory and time for nothing
   const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = false;       // asking after each one makes the page wait for it
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -350,7 +352,11 @@ function startWell() {
   // Someone who starts at the top waits only for the slides nearest the opening view. The others
   // are asked for once that view is up, so they do not hold it back on a slow connection.
   const atTop = location.hash !== '#fall-end' && !takeNote('land');
-  const NEAR = 5, later = [];
+  // Then the screens the projector plays on, then the rest. All come as small copies first, about an
+  // eighth of the size, and are swapped for the full slides once every screen has something to show.
+  const NEAR = 5, waiting = new Map(), full = new Map();
+  let slidesIn = null;
+  const slidesFirst = atTop ? new Promise((r) => { slidesIn = r; }) : null;
   const loads = [];
   const screenGeo = new PlaneGeometry(SW, SH);
   const litMeshes = [];
@@ -359,11 +365,14 @@ function startWell() {
       const t = new Texture();
       t.colorSpace = SRGBColorSpace;
       t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      const get = () => {
-        const img = new Image(); img.src = sl.src;
-        return img.decode().then(() => { t.image = img; t.needsUpdate = true; paintStrip(); renderer.initTexture(t); }, () => {});
+      const fetchPic = (src) => {
+        const img = new Image(); img.src = src;
+        return img.decode().then(() => { t.dispose(); t.image = img; t.needsUpdate = true; paintStrip(); renderer.initTexture(t); }, () => {});
       };
-      if (atTop && texCache.size >= NEAR) later.push(get); else loads.push(get());
+      const small = atTop && SMALL.has(sl.src) ? sl.src.replace('img/', 'img/small/') : null;
+      if (small) full.set(sl.src, () => fetchPic(sl.src));
+      const get = () => fetchPic(small || sl.src);
+      if (atTop && texCache.size >= NEAR) waiting.set(sl.src, get); else loads.push(get());
       texCache.set(sl.src, t);
     }
     const m = new Mesh(screenGeo, screenMat(texCache.get(sl.src), BASE));
@@ -371,6 +380,16 @@ function startWell() {
     m.userData = sl;
     scene.add(m);
     litMeshes.push(m);
+  }
+
+  async function otherSlides() {
+    const take = (from, list) => Promise.all(list.map((src) => { const get = from.get(src); from.delete(src); return get?.(); }));
+    const onWall = mixed.slice(0, 6).map((s) => s.src);
+    await take(waiting, onWall);
+    await take(waiting, [...waiting.keys()]);
+    await take(full, onWall);
+    slidesIn?.();                          // now the cat may come
+    for (const src of [...full.keys()]) await take(full, [src]);
   }
 
   const clock = makeClock();
@@ -664,6 +683,7 @@ function startWell() {
   const shelfSpot = new SpotLight(0xffb876, 26, 7, 0.56, 0.9, 1.5);
   shelfSpot.position.copy(shelf.position).add(new Vector3(-1.9, 3.3, 1.5));
   shelfSpot.target.position.copy(shelf.position).setY(FLOOR + 1.05);
+  const shelfLight = shelfSpot.intensity;
   shelfSpot.castShadow = true;
   shelfSpot.shadow.mapSize.set(1024, 1024);
   shelfSpot.shadow.bias = -0.0005; shelfSpot.shadow.normalBias = 0.012; shelfSpot.shadow.radius = 3;
@@ -682,7 +702,7 @@ function startWell() {
     const m = new Mesh(new PlaneGeometry(shade, shade), new MeshBasicMaterial({ map: contact([[0.5, 0.5, 0.5, strength], [0.5, 0.5, 0.3, strength]]), transparent: true, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, FLOOR + 0.007, z); m.renderOrder = -1; scene.add(m);
   };
-  const cat = makeCat({ pose: 'lying', tail: 'hanging' });
+  const cat = makeCat({ pose: 'lying', tail: 'hanging', after: slidesFirst });
   cat.group.position.set(0.4, SHH + 0.031, 0.075); cat.group.scale.setScalar(1.3);
   shelf.add(cat.group);
   toy(shelf, [0.68, 0.32, 0.3], [0.4, SHH + 0.17, 0.08], () => cat.pet(performance.now()));
@@ -726,15 +746,30 @@ function startWell() {
   let bookFly = null;
   function pullBook(m) {
     guide.off();
-    if (bookFly) return;
+    if (bookFly || override) return;
+    const eye = walkToShelf(m);
     scene.attach(m);
     const from = { pos: m.position.clone(), quat: m.quaternion.clone() };
     const to = {
-      pos: camera.position.clone().add(new Vector3(0, -0.05, -1.1).applyQuaternion(camera.quaternion)),
+      pos: eye.pos.clone().add(new Vector3(0, -0.04, -0.95).applyQuaternion(eye.quat)),
       // turn the cover (+x) to face the visitor
-      quat: camera.quaternion.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
+      quat: eye.quat.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2)),
     };
-    bookFly = { m, from, to, t0: performance.now(), dur: reduce ? 1 : 700, back: false };
+    bookFly = { m, from, to, t0: performance.now() + 620, dur: 760, back: false };
+  }
+  // walk up to the shelf, to the chosen book if there is one; the library is made ready on the way
+  function walkToShelf(m, then) {
+    const x = m ? MathUtils.clamp(m.userData.slot.x, -0.5, 0.5) : 0, y = m ? m.userData.slot.y : 1.25;
+    const pos = shelf.localToWorld(new Vector3(x * 0.8, 0, 1.75)).setY(LAND_Y - 0.12), at = shelf.localToWorld(new Vector3(x, y, 0));
+    const quat = new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(pos, at, new Vector3(0, 1, 0)));
+    walk({ pos, dir: at.sub(pos).normalize() }, 1250, { then, shelf: true });
+    pill.classList.remove('on'); hover = null; canvas.style.cursor = '';
+    setTimeout(readyLibrary, 0);
+    return { pos, quat };
+  }
+  function fromShelf() {
+    const to = pose(1, { pos: new Vector3(), dir: new Vector3() });
+    walk(to, 1000, { then: () => { override = null; } });
   }
   function stepBook(now) {
     bookMeshes.forEach((m) => {
@@ -748,7 +783,7 @@ function startWell() {
     if (!bookFly) return;
     shelfSpot.shadow.needsUpdate = true;
     const f = bookFly;
-    const k = Math.min(1, (performance.now() - f.t0) / f.dur), e = f.back ? easeInOut(k) : 1 - Math.pow(1 - k, 3);
+    const k = MathUtils.clamp((performance.now() - f.t0) / f.dur, 0, 1), e = f.back ? easeInOut(k) : 1 - Math.pow(1 - k, 3);
     f.m.position.lerpVectors(f.from.pos, f.to.pos, e);
     f.m.quaternion.slerpQuaternions(f.from.quat, f.to.quat, e);
     if (k < 1) return;
@@ -759,10 +794,14 @@ function startWell() {
       f.m.rotation.copy(f.m.userData.rot);
       f.m.userData.pop = 1;
     } else {
-      openBook(f.m.userData.book, { closed: () => { bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
+      openBook(f.m.userData.book, { closed: () => { fromShelf(); bookFly = { m: f.m, from: f.to, to: f.from, t0: performance.now(), dur: reduce ? 1 : 550, back: true }; } });
     }
   }
-  document.querySelector('[data-shelf]').addEventListener('click', () => { guide.off(); openBook(null); });
+  document.querySelector('[data-shelf]').addEventListener('click', () => {
+    guide.off();
+    if (pShown < 0.95) { openBook(null); return; }
+    if (!override && !bookFly) walkToShelf(null, () => openBook(null, { closed: fromShelf }));
+  });
 
   // up to three reels stand face on; more of them close up and turn edge on, like records in a rack
   const reelGap = Math.min(0.4, 1.14 / Math.max(1, onShelf.length - 1));
@@ -975,8 +1014,33 @@ function startWell() {
   }
 
   const cur = { pos: new Vector3(), dir: new Vector3(), roll: 0 };
+  // footsteps: a small rise and fall that starts and ends still
+  const bob = (k, steps, h) => -Math.abs(Math.sin(k * Math.PI * steps)) * h * Math.sin(Math.PI * k);
+  // two steps up to the edge of the well and a look straight down, let go of as the fall begins
+  function lookIn(p) {
+    const k = easeInOut(edge) * (1 - MathUtils.smoothstep(p, 0, 0.18)), d = cur.dir;
+    const flat = Math.hypot(d.x, d.z), x = d.x / flat, z = d.z / flat, pitch = Math.atan2(d.y, flat) - 0.36 * k;
+    cur.pos.x += x * 0.6 * k; cur.pos.z += z * 0.6 * k; cur.pos.y += bob(edge, 2, 0.05);
+    d.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
+  }
   let pTarget = 0, pShown = -1, speed = 0;
-  let override = null;                  // door walk
+  // A walk across the room: { from, to, k, dur, until, then }. If `until` says that what waits at the
+  // end is not ready, the last steps slow down. The view stays at the end until something else is set.
+  let override = null, near = 0;           // near: how far the visitor has come up to the shelf
+  const here = () => ({ pos: cur.pos.clone(), dir: cur.dir.clone() });
+  function walk(to, dur, { then, until, shelf } = {}) { override = { from: here(), to, k: 0, dur, then, until, shelf }; }
+  function stepWalk(ms) {
+    const o = override;
+    if (o.k < 1) {
+      const pace = !o.until || o.until() ? 1 : MathUtils.clamp((0.93 - o.k) / 0.35, 0.02, 1);
+      o.k = Math.min(1, o.k + (Math.min(ms, 100) / o.dur) * pace);
+    }
+    const e = easeInOut(o.k);
+    cur.pos.lerpVectors(o.from.pos, o.to.pos, e); cur.pos.y += bob(o.k, 3, 0.035);
+    cur.dir.lerpVectors(o.from.dir, o.to.dir, Math.min(1, e * 1.5)).normalize();
+    cur.roll = 0;
+    if (o.k === 1 && o.then) { const f = o.then; o.then = null; f(); }
+  }
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
 
@@ -1006,12 +1070,14 @@ function startWell() {
 
   // the fall plays by itself once started: a click on the button, the scene, a key,
   // or the first scroll down at the top of the page
-  let roomReady = false, pace = 1;
+  const STEP_MS = 1500;           // first a step up to the edge and a look down
+  let roomReady = false, pace = 1, edge = 0;
   let intro = null;               // { t0 } while the fall plays
   const FALL_MS = 4600;
   function startFall() {
     if (intro || pTarget > 0) return;
-    intro = { p: 0, at: performance.now() };
+    intro = { step: 0, p: 0, at: performance.now() };
+    edge = 0;
     document.documentElement.classList.add('falling');
   }
   // on a phone the first tap also turns the screen sideways, and the fall waits for that
@@ -1047,6 +1113,11 @@ function startWell() {
     if (intro) {
       // the fall eases off halfway if the room below is still being prepared
       const now = performance.now(), dt = now - intro.at;
+      if (intro.step < 1) {
+        edge = intro.step = Math.min(1, intro.step + Math.min(dt, 100) / STEP_MS);
+        intro.at = now;
+        return;
+      }
       pace = roomReady ? Math.min(1, pace + dt / 500) : MathUtils.clamp((0.42 - intro.p) / 0.12, 0, 1);
       intro.p += (dt / FALL_MS) * pace; intro.at = now;
       pTarget = Math.min(1, intro.p);
@@ -1157,7 +1228,7 @@ function startWell() {
     };
   })();
   function overlays(p) {
-    const h = 1 - MathUtils.smoothstep(p, 0.02, 0.12);
+    const h = (1 - MathUtils.smoothstep(p, 0.02, 0.12)) * (p < 0.2 && intro ? 1 - MathUtils.smoothstep(edge, 0.02, 0.4) : 1);
     hero.style.opacity = h;
     hero.style.transform = `translateY(${(1 - h) * -30}px)`;
     hero.style.visibility = h < 0.01 ? 'hidden' : '';
@@ -1181,7 +1252,7 @@ function startWell() {
   const tapeOf = (o) => { while (o) { if (tapes.includes(o)) return o; o = o.parent; } return null; };
   const ray = new Raycaster();
   const ndc = new Vector2();
-  let hover = null, flying = null, down = null;
+  let hover = null, flying = null, down = null, quiet = 0;       // quiet: when the visitor last did something
   // on a phone the reels are smaller than a fingertip, so a near miss still counts
   function tapeNear(x, y, r) {
     let best = null, reach = 26;
@@ -1218,6 +1289,8 @@ function startWell() {
     }
     if (flying || override) return;
     hover = pick(e.clientX, e.clientY);
+    quiet = performance.now();
+    if (hover === doorway) prepare('art.html');
     canvas.style.cursor = hover ? (tapes.includes(hover) ? 'grab' : 'pointer') : '';
     pill.classList.toggle('on', !!hover && !hover.userData.toy && e.pointerType === 'mouse');
     pill.textContent = hover === doorway ? 'Enter the art hallway'
@@ -1256,6 +1329,7 @@ function startWell() {
     const hit = pick(e.clientX, e.clientY);
     if (!hit) return;
     pill.classList.remove('on');
+    quiet = performance.now();
     if (hit === doorway) goThroughDoor();
     else if (tapes.includes(hit)) loadTape(hit);
     else if (hit.userData.toy) hit.userData.toy();
@@ -1311,12 +1385,16 @@ function startWell() {
   // walk to the door and through it
   function goThroughDoor() {
     guide.off();
-    const start = { pos: cur.pos.clone(), dir: cur.dir.clone() };
-    const target = door.position.clone().setY(LAND_Y);
-    const look = target.clone().sub(start.pos).normalize();
-    override = { start, target, look, t0: performance.now(), dur: 1100 };
-    stage.classList.add('leaving');
-    setTimeout(() => go('art.html', roomAgain), 950);
+    if (override) return;
+    // the gallery is built on the way there, and the last steps wait for it (for 9 seconds at most)
+    prepare('art.html');
+    const start = here(), target = door.position.clone().setY(LAND_Y), late = performance.now() + 9000;
+    const dir = target.clone().sub(start.pos).normalize();
+    const ready = () => prepared() || performance.now() > late;
+    walk({ pos: start.pos.clone().lerp(target, 0.93), dir }, 1500, { until: ready, then: () => {
+      stage.classList.add('leaving');
+      setTimeout(() => go('art.html', roomAgain), 420);
+    } });
   }
   document.querySelectorAll('[data-door]').forEach((a) => a.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -1348,14 +1426,11 @@ function startWell() {
       const v = Math.abs(pShown - prev) / Math.max(dt, 1e-3);
       speed += (v - speed) * Math.min(1, dt * 6);
       if (override) {
-        const t = Math.min(1, (now - override.t0) / override.dur);
-        const e = easeInOut(t);
-        cur.pos.lerpVectors(override.start.pos, override.target, e * 0.9);
-        cur.dir.lerpVectors(override.start.dir, override.look, Math.min(1, e * 1.6)).normalize();
-        cur.roll = 0;
+        stepWalk(dtp * 1000);
       } else {
         pose(pShown, tmp);
         cur.pos.copy(tmp.pos); cur.dir.copy(tmp.dir); cur.roll = tmp.roll;
+        if (edge > 0 && pShown < 0.2) lookIn(pShown);
         if (Math.abs(camera.fov - tmp.fov) > 0.01) { camera.fov = tmp.fov; camera.updateProjectionMatrix(); }
       }
       applyPose(dt);
@@ -1395,12 +1470,15 @@ function startWell() {
       const lamp = shutter * run.lamp;
       // a narrow beam is a brighter one: aimed at a single slide the light visibly reaches it
       focus += ((aimAt ? 1 : 0) - focus) * kk;
-      beam.uniforms.uPower.value = BEAM * lamp * (0.72 + 0.98 * focus);
+      // from the edge of the well the room is out of sight in the dark, its light included
+      const seen = edge > 0 && intro ? MathUtils.smoothstep(pShown, 0.1, 0.24) : 1;
+      dust.visible = seen > 0;
+      beam.uniforms.uPower.value = seen * BEAM * lamp * (0.72 + 0.98 * focus);
       beam.uniforms.uFalloff.value = 2.1 + 0.4 * focus;
       bounce.intensity = BOUNCE * lamp;
       bounce.position.lerp(broad.glow, kk);
       floorU.uGlow.value = lamp;
-      halo.position.copy(_from); halo.material.opacity = run.lamp;
+      halo.position.copy(_from); halo.material.opacity = run.lamp * seen;
       proj.glass.material.color.copy(LENS).multiplyScalar(0.15 + 0.85 * run.lamp); halo.scale.setScalar(0.62 * (0.94 + 0.06 * lamp));
       beam.uniforms.uTime.value = moonbeam.uniforms.uTime.value = tt % 10000;
       // shadows are redrawn only when something that casts them has moved
@@ -1423,6 +1501,9 @@ function startWell() {
       clock.step();
       stepLife(now);
       stepBook(now);
+      // the lamp over the shelf glares off its brass sign from close by, so it is turned down on the way
+      const close = override?.shelf ? 1 : 0;
+      if (near !== close) { near += (close - near) * (1 - Math.exp(-dt / 0.3)); if (Math.abs(close - near) < 0.002) near = close; shelfSpot.intensity = shelfLight * (1 - 0.6 * near); }
       stepFlying(now);
       // in a still room only the projector's reels turn; a book sliding out or the last hair of a
       // turn of the projector means the still part of the shadow is out of date too
@@ -1431,6 +1512,13 @@ function startWell() {
       if (moving || turned) keyShadow.redraw(false);
       else if (finish.level === 0 && pShown > 0.6 && beat % 2 === 0) keyShadow.redraw(true);
       finish.render(now);
+      // while nothing is going on, make the library and then the gallery ready
+      if (pShown > 0.98 && roomReady && finish.level === 0 && !flying && !bookFly && !override && !drag && !tapeFly) {
+        quiet ||= performance.now();
+        const still = performance.now() - quiet;
+        if (still > 1500) readyLibrary();
+        if (still > 3500) prepare('art.html');
+      }
       if (!fetched && pShown > 0.98) { fetched = true; keepsakesAhead(); setTimeout(fetchAhead, 1500, 'art.html', artworks.slice(0, 6).map((a) => a.src)); }
     } else finish.pause();
     requestAnimationFrame(frame);
@@ -1459,7 +1547,9 @@ function startWell() {
   }
   const opening = finish.compile(atTop ? above.map(([o]) => o) : null);
   loads.push(opening);
-  const roomIn = !atTop ? opening : Promise.race([opening, new Promise((r) => setTimeout(r, 4000))]).then(() => finish.compile()).then(() => {
+  // not before the opening is up: the graphics card would work on both and show neither
+  let prepareRoom = null;
+  const roomIn = !atTop ? opening : new Promise((r) => { prepareRoom = () => setTimeout(r, 60); }).then(() => finish.compile()).then(() => {
     below.forEach(([o, mask]) => { o.layers.mask = mask; });
     shelfSpot.shadow.needsUpdate = true; keyShadow.redraw(false); finish.joined();
   });
@@ -1468,9 +1558,9 @@ function startWell() {
   if (!atTop) loads.push(catIn);
   // at the top a slow connection does not hold the view back: screens light up as slides arrive
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(600)) : wait(4000), wait(4000)]).then(() => {
+  Promise.race([Promise.all(loads), atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)]).then(() => {
     readScroll();
-    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); later.forEach((get) => get()); });
+    requestAnimationFrame((t) => { last = t; frame(t); stage.classList.add('ready'); prepareRoom?.(); Promise.all(loads).then(otherSlides); });
   });
 }
 

@@ -15,8 +15,9 @@ let stay = false;
 try { stay = !!sessionStorage.getItem(KEY); } catch { /* private mode: ask again */ }
 function stayUpright() { stay = true; try { sessionStorage.setItem(KEY, '1'); } catch { /* fine */ } }
 
-// the other page, open on top of this one (see `go`), and whether this page is the one on top
-let over = null, back = null;
+// the other page, open on top of this one (see `go`), or `spare` while it loads out of sight
+let over = null, spare = null, back = null, home = '', title = '';
+let loaded = false, raise = null;          // the page out of sight is built; call `raise` to start it
 // (shown inside someone else's page, asking about the parent is refused with an error)
 const inside = (() => { try { return window !== parent && typeof parent.closeOver === 'function'; } catch { return false; } })();
 let ours = false;                 // this page is full screen because of us
@@ -94,7 +95,9 @@ export async function turnFirst() {
 // ---------- between the room and the hallway ----------
 // A page change always ends full screen, and the phone would flip upright and have to ask again.
 // So while the screen is held sideways, the other page opens on top of this one instead, and
-// going back only takes it away. Everywhere else this is an ordinary link.
+// going back only takes it away. Computers do the same, because then the other page can be built
+// while the visitor walks to the door. Everywhere else this is an ordinary link.
+const covers = () => (ours ? !!document.fullscreenElement : matchMedia('(pointer: fine)').matches);
 const pageOf = (url) => url.pathname.split('/').pop() || 'index.html';
 // Notes one page leaves for the next: `door`, the hallway was entered from the room; `land`, put
 // the visitor by the door. Each is read once.
@@ -105,7 +108,8 @@ const byDoor = takeNote('door'), steps = history.length;
 export function go(href, onBack) {
   const url = new URL(href, location.href);
   if (inside) { parent.closeOver(url.hash); return; }
-  if (!ours || !document.fullscreenElement) {
+  if (over) return;
+  if (!covers() || pageOf(url) !== 'art.html') {
     // The browser usually still holds the room just as it was left, so going back to it is
     // instant, where following the link builds it all again.
     if (byDoor && history.length === steps) { leaveNote('land'); history.back(); return; }
@@ -114,13 +118,30 @@ export function go(href, onBack) {
     return;
   }
   back = onBack;
-  over = document.createElement('iframe');
-  over.className = 'over'; over.allow = 'fullscreen'; over.title = pageOf(url) === 'art.html' ? 'Art gallery' : 'The room';
-  over.src = href;
-  over.addEventListener('load', () => over?.contentWindow.focus());
-  document.body.append(over);
-  history.pushState({ over: true }, '');        // so the phone's back button comes back here
+  prepare(href);
+  over = spare; spare = null;
+  over.classList.remove('waiting'); over.inert = false;
+  if (loaded) over.contentWindow.focus(); else over.addEventListener('load', () => over?.contentWindow.focus());
+  raise?.(); raise = null;
+  home = location.href; title = document.title; document.title = 'The art hallway | ' + title;
+  history.pushState({ over: true }, '', url.pathname);        // so the browser's back button comes back here
 }
+/** Load the other page out of sight, ready to be shown by `go`. */
+export function prepare(href) {
+  if (inside || over || spare || !covers()) return;
+  loaded = false; raise = null;
+  spare = document.createElement('iframe');
+  spare.className = 'over waiting'; spare.allow = 'fullscreen'; spare.title = 'Art gallery'; spare.inert = true;
+  spare.src = href;
+  document.body.append(spare);
+}
+/** True once there is nothing left to wait for before calling `go`. */
+export const prepared = () => !spare || loaded;
+window.overLoaded = () => { loaded = true; return over ? null : new Promise((ok) => { raise = ok; }); };
+/** On the page out of sight: resolves when it is shown. Everywhere else, at once. */
+export const curtain = () => (inside ? parent.overLoaded?.() : null);
+/** Lets the page underneath draw a frame, so building this one out of sight never holds it up. */
+export const breathe = () => (inside ? new Promise((ok) => setTimeout(ok, 12)) : null);
 /** Fetch the other page's files while the visitor looks around, so the door opens without a wait. */
 export async function fetchAhead(href, pictures = []) {
   if (navigator.connection?.saveData) return;
@@ -134,7 +155,8 @@ export const isCovered = () => !!over;
 window.closeOver = (hash = '') => {
   if (!over) return;
   over.remove(); over = null;
-  if (history.state?.over) history.replaceState(null, '');
+  if (history.state?.over) history.replaceState(null, '', home);
+  document.title = title; window.focus();
   back?.(); back = null;
   if (hash && hash !== '#fall-end') location.hash = hash;
 };
@@ -146,7 +168,7 @@ document.addEventListener('click', (e) => {
   const url = new URL(a.href);
   if (url.origin !== location.origin) { if (inside && url.protocol.startsWith('http')) a.target = '_top'; return; }
   if (!['index.html', 'art.html'].includes(pageOf(url)) || pageOf(url) === pageOf(location)) return;
-  if (inside || (ours && document.fullscreenElement)) { e.preventDefault(); go(a.href); }
+  if (inside || (ours && covers())) { e.preventDefault(); go(a.href); }
 });
 
 // the plain version is an ordinary upright page

@@ -13,7 +13,6 @@ const LEVELS = [{ px: 1, bloom: true }, { px: 0.8, bloom: true }, { px: 0.66, bl
 export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, onLevel = () => {}, onResize = () => {} }) {
   const PIXELS = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(PIXELS);
-  renderer.debug.checkShaderErrors = false;       // asking after each one makes the page wait for it
   // only the colours are wanted afterwards, so the smoothed depth is thrown away, not copied
   const room = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: small || PIXELS > 1.4 ? 2 : 4, resolveDepthBuffer: false });
   const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.35, 0.55, 0.85), quad = new FullScreenQuad();

@@ -615,6 +615,12 @@ function back() {
   dlg.close();
 }
 
+/** Build the library out of sight, so opening it later is instant. */
+export function readyLibrary() {
+  if (dlg) return;
+  build();
+  setShelf(shelfId);
+}
 export function openBook(id, { closed } = {}) {
   if (!dlg) build();
   onClose = closed || null;

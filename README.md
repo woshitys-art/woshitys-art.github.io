@@ -23,6 +23,8 @@ Live site: https://woshitys-art.github.io
 - `src/textures.js` paints every surface at load (steel, wood, plaster, concrete, leather, brass), 512 px at most.
 - `src/shaft.js` is the light you can see: the projector beam, its dust and the moonlight.
 - `src/post.js` is the shared film finish for the well and the hallway: bloom, tone, grain, and the automatic quality drop.
+- On a first visit the opening view comes first, then the slides as small copies (`img/small`, made by `tools/small.py`), then the full slides, then the cat. The room below is prepared once the opening is up.
+- Walks cover the loading: to the edge of the well, to the shelf, and to the gallery, which on computers is built out of sight in a frame (`prepare` and `go` in `src/turn.js`).
 - `src/lean.js` leaves out work nobody sees: lights that do not reach a surface, walls behind furniture, and the shadow of still things (it keeps a copy and redraws only the projector's reels).
 - The first picture of a room also draws what is out of view, so nothing has to be sent to the graphics card halfway down the fall. The room fetches the hallway's files while you look around, and the hallway's way out is the browser's own Back, which brings the room up at once.
 - `src/hall.js` paints a mirrored strip of the paintings for the floor to reflect, instead of rendering the room twice.

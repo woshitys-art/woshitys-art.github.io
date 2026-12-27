@@ -19,7 +19,7 @@ import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js'
 import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
 import { artworks, contact, commissions } from './data.js';
-import { ask, go, isCovered } from './turn.js';
+import { ask, breathe, curtain, go, isCovered } from './turn.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -53,7 +53,7 @@ document.querySelectorAll('.hall-caption .mask').forEach((m, i) => m.style.setPr
 
 if (!root.classList.contains('no3d')) startHall();
 
-function startHall() {
+async function startHall() {
   // The hall is as long as the collection. Works alternate between the outer and the inner wall,
   // a pair every PAIR radians. A ring can only hold so many, so once the passage would close on
   // itself the curve opens out instead: a wider ring, the same distance between paintings.
@@ -84,6 +84,7 @@ function startHall() {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TEX = small ? 256 : 512;
   const renderer = new WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = false;       // asking after each one makes the page wait for it
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -112,6 +113,7 @@ function startHall() {
     scene.add(m); return m;
   };
 
+  await breathe();
   // ---------- walls: plaster above, panelling below, mouldings between ----------
   const plasterSet = plaster(TEX), panelSet = panelling(TEX);
   const tiled = (set, x, y) => { const o = { map: set.map.clone(), surf: set.surf.clone() }; o.map.repeat.set(x, y); o.surf.repeat.set(x, y); return o; };
@@ -139,6 +141,7 @@ function startHall() {
     ring(r + into * 0.247, 0.034, H - 0.055, goldLine);                                                                              // cove light
   }
 
+  await breathe();
   // ---------- a vaulted ceiling, lit only where the cove light reaches ----------
   const RISE = 1.25, HALF = (RO - RI) / 2;
   const vaultAt = (k, out = 0) => [RC + (HALF + out) * Math.cos(k), H + (RISE + out) * Math.sin(k)];
@@ -169,6 +172,7 @@ function startHall() {
     scene.add(ribs);
   }
 
+  await breathe();
   // ---------- floor: waxed oak herringbone that mirrors the walls ----------
   // Each floor pixel follows its mirrored view ray to whichever wall it meets and looks that spot
   // up in a small painted copy of the wall: one or two texture reads instead of a second render.
@@ -225,6 +229,7 @@ function startHall() {
   floor.receiveShadow = true;
   scene.add(behind(floor, 'floor'));
 
+  await breathe();
   // ---------- end walls ----------
   function endWall(th, withDoor) {
     const g = new Group();
@@ -254,6 +259,7 @@ function startHall() {
   farLight.position.set(Math.cos(WALL_B + 0.08 * k1) * RC, 1.3, Math.sin(WALL_B + 0.08 * k1) * RC);
   scene.add(farLight);
 
+  await breathe();
   // ---------- paintings ----------
   const loader = new TextureLoader();
   const metal = steel(TEX);
@@ -326,6 +332,7 @@ function startHall() {
 
   if (moon) dusts.push(...moon.motes);
 
+  await breathe();
   // ---------- signs of life: the cat, her statue, a bench and the artist's own corner ----------
   // None of them brings a light of its own, so the paintings look exactly as they do without them.
   const life = [], toys = [];
@@ -455,6 +462,7 @@ function startHall() {
   }
   paintStrips();
 
+  await breathe();
   // ---------- camera ----------
   const portrait = () => innerWidth < innerHeight;
   const walkPose = (th) => ({ th, r: RC, yaw: portrait() ? -0.16 : -0.2, y: 1.66, pitch: -0.04 });
@@ -663,7 +671,7 @@ function startHall() {
     requestAnimationFrame(frame);
   }
 
-  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(() => {
+  Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 4000))]).then(curtain).then(() => {
     target = TH_START;
     requestAnimationFrame((t) => { last = t; frame(t); hall.classList.add('ready'); ask(); });
   });
