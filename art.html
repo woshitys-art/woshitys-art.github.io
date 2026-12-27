@@ -10,7 +10,7 @@
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css?v=ca28f60d">
-<link rel="stylesheet" href="css/hall.css?v=95d7b30e">
+<link rel="stylesheet" href="css/hall.css?v=4527eb17">
 <script>
   // the words and pictures list, asked for now rather than after the script has arrived
   window.early = fetch('content.json', { cache: 'no-cache' }).catch(function () { return {}; });
@@ -20,8 +20,8 @@
     if (!ok || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no3d');
   })();
 </script>
-<link rel="modulepreload" href="js/hall.js?v=0c06e9bb">
-<link rel="modulepreload" href="js/shared-UTK737SW.js">
+<link rel="modulepreload" href="js/hall.js?v=468291b5">
+<link rel="modulepreload" href="js/shared-RAJXPR6Z.js">
 </head>
 <body class="page-hall">
 <a class="skip" href="#list">Skip to the list of artworks</a>
@@ -47,6 +47,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         Back to the well
       </a>
+      <button class="guide-btn" type="button" data-guide><b aria-hidden="true">?</b><span>Show instructions</span></button>
       <p class="hall-hint"><span class="hint-a">Scroll or drag to walk.</span> <span class="hint-b">Click a painting to step up to it.</span></p>
       <div class="hall-caption">
         <h1 class="display"><span class="mask"><span>The art</span></span> <span class="mask"><span>hallway</span></span></h1>
@@ -94,6 +95,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/hall.js?v=0c06e9bb"></script>
+<script type="module" src="js/hall.js?v=468291b5"></script>
 </body>
 </html>

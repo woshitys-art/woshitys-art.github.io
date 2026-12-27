@@ -21,6 +21,7 @@ import './boot.js';
 import { artworks, contact, commissions } from './data.js';
 import { ask, breathe, curtain, go, isCovered, isAwaited, isInside, rest } from './turn.js';
 import { makeGait } from './gait.js';
+import { makeFloorArrow } from './arrow.js';
 
 const root = document.documentElement;
 const hall = document.getElementById('hall');
@@ -482,6 +483,7 @@ async function startHall() {
       strips[k].needsUpdate = true;
     });
   }
+  const arrow = makeFloorArrow(RC); scene.add(arrow.mesh);
   await rest();
   paintStrips();
 
@@ -619,6 +621,34 @@ async function startHall() {
   });
   addEventListener('pageshow', (e) => { if (e.persisted) hall.classList.remove('leaving'); });
 
+  // ---------- instructions: an arrow on the floor and the written hint ----------
+  // They show by themselves on the first visit and go at the first click; the "?" brings them back.
+  const guide = (() => {
+    const btn = document.querySelector('[data-guide]');
+    let on = false, seen = false;
+    try { seen = !!localStorage.getItem('guide-hall'); } catch { /* private mode: show it again */ }
+    const set = (v) => {
+      if (v === on) return;
+      on = v;
+      if (v) arrow.show(Math.max(th - 2.3 / RC, WALL_B + (arrow.length + 0.5) / RC)); else arrow.hide();
+      hall.classList.toggle('guided', v); btn.classList.toggle('open', v);
+      btn.lastElementChild.textContent = v ? 'Hide instructions' : 'Show instructions';
+      if (!v) { btn.classList.remove('pulse'); void btn.offsetWidth; btn.classList.add('pulse'); }
+    };
+    btn.addEventListener('click', () => { const v = !on; if (v) stepBack(); set(v); });
+    addEventListener('pointerdown', (e) => { if (!btn.contains(e.target)) set(false); }, true);
+    addEventListener('keydown', (e) => { if (!btn.contains(e.target)) set(false); }, true);
+    return {
+      arrive() {
+        if (seen) return;
+        seen = true; try { localStorage.setItem('guide-hall', '1'); } catch { /* fine */ }
+        set(true);
+      },
+      // walked past it: it has done its work
+      step(now, dt) { if (on && th < arrow.end) set(false); arrow.step(now, dt, reduce); },
+    };
+  })();
+
   // ---------- UI text ----------
   const nowTitle = document.querySelector('.now-title');
   const nowLabel = document.querySelector('.now-label');
@@ -742,6 +772,8 @@ async function startHall() {
       alive(now);
       apply(pose);
       serve(pose.th);
+      if (!arrive) guide.arrive();
+      guide.step(now, dt);
       nearUI();
       finish.render(now);
     } else finish.pause();
