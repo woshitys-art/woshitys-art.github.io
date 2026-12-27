@@ -13,15 +13,16 @@ export function makeGait({ off = false } = {}) {
   let phase = 0, amp = 0, x = 0, y = 0, roll = 0, pitch = 0;
   return {
     // dist: metres moved since the last frame. still: come to rest whatever the distance.
+    // stride: metres in one step, shorter for careful feet.
     // most: an upper limit for the strength, to reach the end of a walk exactly at rest.
-    step(dist, dt, { still = false, most = 1 } = {}) {
+    step(dist, dt, { still = false, most = 1, stride = STRIDE } = {}) {
       if (off || !(dt > 0)) return;
       const d = Math.abs(dist), v = d / dt;
       const k = Math.min(1, Math.max(0, (v - 0.1) / 0.7));
       amp = Math.min(most, amp + ((still ? 0 : k * k * (3 - 2 * k)) - amp) * (1 - Math.exp(-dt / SETTLE)));
       if (amp < 1e-4) amp = 0;
       const before = Math.floor(phase / Math.PI);
-      phase += (d / Math.max(STRIDE, v / CADENCE)) * Math.PI;
+      phase += (d / Math.max(stride, v / CADENCE)) * Math.PI;
       const steps = Math.floor(phase / Math.PI);
       if (steps !== before && amp > 0.15) {
         dispatchEvent(new CustomEvent('footstep', { detail: { foot: steps % 2 ? 'left' : 'right', strength: amp } }));

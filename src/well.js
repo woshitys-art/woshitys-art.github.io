@@ -1015,13 +1015,11 @@ function startWell() {
   }
 
   const cur = { pos: new Vector3(), dir: new Vector3(), roll: 0 };
-  // footsteps: a small rise and fall that starts and ends still
-  const bob = (k, steps, h) => -Math.abs(Math.sin(k * Math.PI * steps)) * h * Math.sin(Math.PI * k);
   // two steps up to the edge of the well and a look straight down, let go of as the fall begins
   function lookIn(p) {
     const k = easeInOut(edge) * (1 - MathUtils.smoothstep(p, 0, 0.18)), d = cur.dir;
     const flat = Math.hypot(d.x, d.z), x = d.x / flat, z = d.z / flat, pitch = Math.atan2(d.y, flat) - 0.36 * k;
-    cur.pos.x += x * 0.6 * k; cur.pos.z += z * 0.6 * k; cur.pos.y += bob(edge, 2, 0.05);
+    cur.pos.x += x * 0.6 * k; cur.pos.z += z * 0.6 * k;
     d.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
   }
   let pTarget = 0, pShown = -1, speed = 0;
@@ -1046,6 +1044,7 @@ function startWell() {
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
   const gait = makeGait({ off: reduce });
+  let stepped = 0;                // how much of the step to the edge the feet have done
 
   // after landing the camera drifts a few centimetres with the mouse, always looking at the
   // same place on the far wall; it holds still while something is being dragged or opened
@@ -1433,7 +1432,9 @@ function startWell() {
       if (override) {
         stepWalk(dtp * 1000);
       } else {
-        gait.step(0, dtp);
+        const at = 0.6 * easeInOut(edge);
+        gait.step(at - stepped, dtp, { stride: 0.3, most: edge > 0 ? Math.min(1, (1 - edge) * 5) : 1 });    // two short steps, at rest before the fall
+        stepped = at;
         pose(pShown, tmp);
         cur.pos.copy(tmp.pos); cur.dir.copy(tmp.dir); cur.roll = tmp.roll;
         if (edge > 0 && pShown < 0.2) lookIn(pShown);
