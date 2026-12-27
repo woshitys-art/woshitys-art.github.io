@@ -601,12 +601,14 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
    room itself does the work, as it does with a mouse. Same query as `sideways` in src/turn.js ---------- */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   :root { --pad: 18px; }
+  .fall, .stage { height: var(--tall, 100svh); }     /* the height src/turn.js measured */
+  .library { height: var(--tall, 100svh); }
   .nav { height: 48px; }
   .nav nav { display: flex; }
   .nav-cv { padding: 4px 14px; }
   .falling:not(.plain-open) .nav, .page-hall .nav:not(.solid) { visibility: hidden; }
 
-  .hero { bottom: 18px; right: var(--pad); max-width: none; }
+  .hero { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); right: var(--pad); max-width: none; }
   .hero h1 { font-size: min(9vw, 23svh); }
   .hero h1 .mask { display: inline-block; }
   .role { max-width: none; margin: 10px 0 2px; font-size: 18px; }
@@ -619,18 +621,18 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .guide-btn { top: 12px; min-height: 0; padding: 0; background: none; }
   .guide-btn b { width: 44px; height: 44px; font-size: 24px; background: var(--amber); color: var(--amber-ink); }
   .guide-btn span, .landing-projects:not(:focus-within), .shelf-link:not(:focus-visible), .door-link:not(:focus-visible) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; }
-  .landing-projects { left: auto; bottom: 14px; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; max-height: 60vh; }
-  .shelf-link { top: auto; bottom: 14px; left: 50%; right: auto; transform: translateX(-50%); }
+  .landing-projects { left: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); flex-direction: column; flex-wrap: nowrap; align-items: flex-end; max-height: 60vh; }
+  .shelf-link { top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); left: 50%; right: auto; transform: translateX(-50%); }
   .door-link { top: 50%; }
-  .down-link { bottom: 12px; min-height: 40px; }
-  .landing-hint { left: 50%; right: auto; top: auto; bottom: 14px; transform: translateX(-50%); width: max-content; text-align: center; font-size: 14px; }
+  .down-link { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); min-height: 40px; }
+  .landing-hint { left: 50%; right: auto; top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; text-align: center; font-size: 14px; }
   .landing.guided .landing-hint:not(.status) { opacity: 0; }
   .guide p { font-size: 13px; max-width: 180px; padding: 5px 10px 6px; }
 
-  .viewer { width: 100vw; max-width: none; height: 100svh; max-height: none; border: 0; border-radius: 0; padding: 12px var(--pad); }
+  .viewer { width: 100vw; max-width: none; height: var(--tall, 100svh); max-height: none; border: 0; border-radius: 0; padding: 12px var(--pad); }
   .viewer[open] { display: grid; grid-template: auto 34px 1fr auto / minmax(0, 1fr) 236px; gap: 10px 18px; }
   .viewer-fig { display: contents; }
-  .viewer-fig img { grid-area: 1 / 1 / -1 / 2; width: 100%; height: calc(100svh - 24px); max-height: none; }
+  .viewer-fig img { grid-area: 1 / 1 / -1 / 2; width: 100%; height: calc(var(--tall, 100svh) - 24px); max-height: none; }
   .viewer-head, .viewer-tabs, .viewer-fig figcaption, .viewer-nav { grid-column: 2; margin: 0; }
   .viewer h2 { font-size: 24px; }
   .viewer-head .icon-btn { flex: none; width: 40px; height: 40px; }
@@ -657,11 +659,11 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
   .lib-act { min-height: 40px; }
   .lib-detail, .library[data-view="open"] .lib-detail { grid-row: 2 / 5; grid-template-columns: calc(var(--pw) * 2 + 16px) minmax(0, 1fr); align-content: stretch; align-items: start; gap: 18px; padding: 0 var(--pad) 14px; overflow: hidden; }
   .tome-wrap { min-height: 0; height: 100%; }
-  .lib-panel { max-height: calc(100svh - 124px); overflow-y: auto; }
+  .lib-panel { max-height: calc(var(--tall, 100svh) - 124px); overflow-y: auto; }
   .lib-panel .lab { margin-bottom: 4px; }
   .lib-panel h2 { font-size: 26px; margin-bottom: 8px; }
   .lib-panel .note { font-size: 14px; line-height: 1.45; margin-bottom: 8px; }
-  .lib-tools { left: auto; right: var(--pad); bottom: 12px; transform: none; gap: 4px; padding: 4px; }
+  .lib-tools { left: auto; right: var(--pad); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: none; gap: 4px; padding: 4px; }
   .lib-tools .icon-btn { width: 40px; height: 40px; }
   .lib-count { min-width: 58px; font-size: 13px; }
   .library[data-view="details"] .open-pill { opacity: 1; top: 50%; }

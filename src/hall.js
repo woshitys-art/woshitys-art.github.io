@@ -16,6 +16,7 @@ import { repeated } from './plain.js';
 import { makeShaft, makeDust } from './shaft.js';
 import { CAT, findBays, makeMoonlight } from './moonlight.js';
 import { mulberry, canvasTex, plaster, panelling, herringbone, steel, leather, contact as contactTex } from './textures.js';
+import { copies, freeStretches, makeDraw } from './decor.js';
 import { makeBench, makeCat, makeEasel, makePalm, makeStatue } from './props.js';
 import { ground, makeBelongings, makeBrochures, makeInlay, makeNumber, makeRope } from './clutter.js';
 import './boot.js';
@@ -61,9 +62,12 @@ async function startHall() {
   // a pair every PAIR radians. A ring can only hold so many, so once the passage would close on
   // itself the curve opens out instead: a wider ring, the same distance between paintings.
   const PAIR = 0.46, WIDTH = 4.6, H = 4.8;
-  const hangs = [...artworks.keys()];
-  if (commissions || !hangs.length) hangs.push(-1);       // the empty frame: commissions open
-  const pairs = Math.max(2, Math.ceil(hangs.length / 2));
+  // Each work hangs on the wall chosen for it in the editor (`side`), or else on the emptier one.
+  const onRight = [], onLeft = [];
+  artworks.forEach((a, i) => { if (a.side) (a.side === 'left' ? onLeft : onRight).push(i); });
+  artworks.forEach((a, i) => { if (!a.side) (onRight.length <= onLeft.length ? onRight : onLeft).push(i); });
+  if (commissions || !artworks.length) (artworks.length && onLeft.length <= onRight.length ? onLeft : onRight).push(-1);     // the empty frame: commissions open
+  const pairs = Math.max(2, onRight.length, onLeft.length);
   const BEFORE = 0.71, AFTER = 0.55;        // from the first wall to the first pair, from the last pair to the door
   const k1 = Math.min(1, 5.3 / (BEFORE + (pairs - 1) * PAIR + AFTER));      // 1 until about 20 works, then smaller
   const RC = 11.7 / k1, RO = RC + WIDTH / 2, RI = RC - WIDTH / 2;           // walking line, outer and inner radius
@@ -75,7 +79,10 @@ async function startHall() {
   const ART_H = 1.7;
 
   // hang plan: wall, angle
-  const plan = hangs.map((art, i) => ({ art, wall: i % 2 ? 'inner' : 'outer', th: along((i % 2 ? BEFORE : BEFORE - 0.11) + (i >> 1) * PAIR) }));
+  const plan = Array.from({ length: pairs }, (_, i) => [['outer', onRight[i], BEFORE - 0.11], ['inner', onLeft[i], BEFORE]]
+    .filter(([, art]) => art !== undefined).map(([wall, art, at]) => ({ art, wall, th: along(at + i * PAIR) }))).flat();
+  // the numbers on the wall follow the walk
+  plan.filter((p) => p.art >= 0).forEach((p, i) => { p.number = i + 1; });
 
   const sizeOf = (a) => {
     const aspect = a ? a.w / a.h : 0.78, h = a ? Math.min(ART_H, 2.3 / aspect) : 1.5;
@@ -134,7 +141,8 @@ async function startHall() {
   const goldLine = new MeshBasicMaterial({ color: new Color(0.62, 0.33, 0.11), side: DoubleSide });
   // moonlit windows, in the free wall between neighbouring paintings on the right
   const seeds = mulberry(77);
-  const bays = findBays(plan.filter((p) => p.wall === 'outer').map((p) => ({ th: p.th, w: sizeOf(artworks[p.art]).w })), RO);
+  // (where the right wall has fewer works than the left, the windows carry on past them)
+  const bays = findBays(Array.from({ length: pairs }, (_, i) => ({ th: along(BEFORE - 0.11 + i * PAIR), w: i < onRight.length ? sizeOf(artworks[onRight[i]]).w : 1 })), RO);
   const moon = bays.length ? makeMoonlight({ scene, bays, radius: RO, inner: RI, small, plaster: plasterMat(0.5, 1, DoubleSide), trim, seeds: mulberry(41), start: WALL_B }) : null;
   for (const [r, into, side] of [[RO, -1, BackSide], [RI, 1, FrontSide]]) {
     await rest();
@@ -379,7 +387,7 @@ async function startHall() {
   for (const o of hung) {
     if (!o.a) continue;
     await rest();
-    const out = o.p.wall === 'outer', x = o.w / 2 + 0.34, bend = out ? -1 / RO : 1 / RI, m = makeNumber(o.p.art + 1);
+    const out = o.p.wall === 'outer', x = o.w / 2 + 0.34, bend = out ? -1 / RO : 1 / RI, m = makeNumber(o.p.number);
     m.position.set(x, Math.max(PY - o.h / 2 + 0.06, DADO + 0.24), (-x * x * bend) / 2 + (out ? -0.012 - o.forward : -0.014)); m.rotation.y = x * bend; o.g.add(m);
   }
   await rest();
@@ -396,6 +404,43 @@ async function startHall() {
     const eye = along(LAST - 0.05); e.lookAt(Math.cos(eye) * (RC - 0.4), 0, Math.sin(eye) * (RC - 0.4));
   }
   await rest();
+  // ---------- decorations on every stretch of wall that is still free ----------
+  // A light copy stands there first. The full one takes its place while the visitor is near and
+  // steps back again behind them. Both are made and sent ahead, so changing over costs nothing.
+  const decor = [];
+  {
+    const draw = makeDraw(), CLEAR = 0.3;
+    const put = async (choice, wall, m) => {
+      const R0 = wall === 'outer' ? RO : RI, sign = wall === 'outer' ? -1 : 1, hangsUp = choice.it.y0 !== undefined, { w, d } = choice.it;
+      // on the curve of the right wall the corners at the back touch first, on the left wall the middle does
+      const off = (wall === 'outer' ? (w * w) / (8 * RO) : 0) + (hangsUp ? 0.012 : 0.09 + d / 2), r = R0 + sign * off, th = WALL_A - m / R0, g = new Group();
+      for (const make of copies(choice)) { g.add(make()); await rest(); }
+      stand(g, th, r, hangsUp ? 0 : w * 1.35, d * 1.9);
+      if (wall === 'outer') g.lookAt(0, 0, 0); else g.lookAt(g.position.x * 2, 0, g.position.z * 2);
+      const [light, full] = g.children;
+      for (const o of [g, light, full]) o.userData.ahead = true;
+      decor.push({ th, light, full });
+      await rest();
+    };
+    for (const wall of ['outer', 'inner']) {
+      const R0 = wall === 'outer' ? RO : RI, at = (th) => (WALL_A - th) * R0;
+      // the frames with their numbers; the windows; the statue; and at the far end the easel and the brochures
+      const taken = hung.filter((o) => o.p.wall === wall).map((o) => [at(o.p.th) - o.w / 2 - 0.5, at(o.p.th) + o.w / 2 + 0.5]);
+      if (wall === 'outer') bays.forEach((th) => taken.push([at(th) - 1.3, at(th) + 1.3]));
+      else if (inner.length > 1) { const m = at((inner[0].th + inner[1].th) / 2); taken.push([m - 0.6, m + 0.6]); }
+      const end = at(along(LAST + 0.2));
+      for (const [middle, long] of freeStretches(taken, 1.1, end, 0.9)) {
+        // a long stretch takes several, standing and hanging by turns, with the wall showing in between
+        const n = Math.max(1, Math.round(long / 2.1));
+        for (let i = 0; i < n; i++) {
+          const choice = draw(i % 2 ? 'high' : 'floor');
+          if (choice.it.w + CLEAR < long / n) await put(choice, wall, middle + ((i + 0.5) / n - 0.5) * long);
+        }
+      }
+      // every second window has a bench below it, the others something else
+      if (wall === 'outer') for (const [i, th] of bays.entries()) if (i % 2) await put(draw('low'), wall, at(th));
+    }
+  }
   let cat = null;
   if (moon) {
     const sill = new Object3D(); stand(sill, bays[0], RO); sill.lookAt(0, 0, 0);
@@ -469,6 +514,8 @@ async function startHall() {
       o.motes.visible = motesOn && o.g.visible;
     });
     moon?.serve(at, k1);
+    // the full copy within about five metres
+    decor.forEach((o) => { const near = Math.abs(at - 0.15 * k1 - o.th) * RC < (small ? 3.2 : 5); o.full.visible = near; o.light.visible = !near; });
     life.forEach((l) => { const ahead = at - l.th; l.o.visible = ahead < SEEN && ahead > -0.6 * k1; });
     const near = hung.map((o) => ({ o, d: Math.abs(at - 0.3 * k1 - o.p.th) })).sort((x, y) => x.d - y.d);
     const edge = near[lamps.length]?.d ?? Infinity, mine = near.slice(0, lamps.length);

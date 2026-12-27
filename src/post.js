@@ -121,10 +121,11 @@ export function makeFinish(renderer, scene, camera, { small, vignette = 0.62, on
   let warm = false;
   const known = new Set();           // shaders built so far, by `compileInTurn`
   function drawAll() {
-    const seen = [];
-    scene.traverse((o) => { if (o.frustumCulled) { seen.push(o); o.frustumCulled = false; } });
+    const seen = [], off = [];
+    // `ahead` marks what is only out of sight for now
+    scene.traverse((o) => { if (o.frustumCulled) { seen.push(o); o.frustumCulled = false; } if (!o.visible && o.userData.ahead) { off.push(o); o.visible = true; } });
     renderer.render(scene, camera);
-    seen.forEach((o) => { o.frustumCulled = true; });
+    seen.forEach((o) => { o.frustumCulled = true; }); off.forEach((o) => { o.visible = false; });
   }
 
   const alone = preparesAlone(renderer);

@@ -157,6 +157,12 @@ function field(label, obj, key, { area, hint, type = 'text', max, after } = {}) 
   });
   return h('label', { class: `ed-field${type === 'color' ? ' tint' : ''}` }, h('span', {}, label), input, hint && h('small', {}, hint));
 }
+// one of a few fixed answers; the first is what applies when nothing was chosen
+function choice(label, obj, key, options, hint) {
+  const input = h('select', { on: { change: () => { if (input.value) obj[key] = input.value; else delete obj[key]; changed(); } } },
+    options.map(([value, text]) => h('option', { value, selected: (obj[key] || '') === value }, text)));
+  return h('label', { class: 'ed-field' }, h('span', {}, label), input, hint && h('small', {}, hint));
+}
 const iconBtn = (label, glyph, run, disabled = false) => h('button', { type: 'button', class: 'ed-icon', 'aria-label': label, title: label, disabled, on: { click: run } }, glyph);
 const order = (list, i, what) => [
   iconBtn(`Move ${what} earlier`, '↑', () => move(list, i, -1), i === 0),
@@ -191,7 +197,7 @@ const VIEWS = {
       list.push({ id, src: p.src, w: p.w, h: p.h, title: p.name.replace(/\.\w+$/, '').replace(/[-_]+/g, ' '), stage: 'Finished · digital painting', alt: '' });
       open.add(id);
     });
-    return section('Art', `${plural(list.length, 'piece')} on the walls, in walking order. The hallway gets longer or shorter to fit.`,
+    return section('Art', `${plural(list.length, 'piece')} on the walls, in walking order on each wall. The hallway gets longer or shorter to fit.`,
       dropZone(h('div', { class: 'ed-drop' }, picker('Add art', true, add, 'btn btn-solid'), h('span', {}, 'or drop pictures here')), add),
       list.map((a, i) => card(a, {
         thumb: a.src, title: () => a.title, meta: () => a.stage, tools: order(list, i, 'artwork'),
@@ -200,13 +206,14 @@ const VIEWS = {
           h('div', { class: 'ed-form' },
             field('Title', a, 'title', { after: fresh }),
             field('Status and medium', a, 'stage', { after: fresh, hint: 'For example: In progress · line work' }),
+            choice('Wall', a, 'side', [['', 'Whichever has room'], ['left', 'Left'], ['right', 'Right']], 'As seen when walking in.'),
             field('Description', a, 'alt', { area: 3, hint: 'What the picture shows, for people who cannot see it.' }),
             picker('Replace picture', false, (l) => addPictures(l, 'img/art', 2048, (p) => Object.assign(a, { src: p.src, w: p.w, h: p.h }))),
             removeBtn(list, i, 'Artwork')),
         ],
       })),
       h('label', { class: 'ed-check' }, h('input', { type: 'checkbox', checked: content.gallery.commissions, on: { change: (e) => { content.gallery.commissions = e.target.checked; changed(); } } }),
-        'Commissions are open (hangs an empty frame at the end that emails you)'));
+        'Commissions are open (hangs an empty frame that emails you)'));
   }],
 
   books: ['Books', () => {

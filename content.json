@@ -3,9 +3,9 @@
   "first": "Tang",
   "last": "Yan Sheng",
   "name": "Tang Yan Sheng",
-  "role": "Business student heading into international trade and business.",
+  "role": "Business student heading into International Trade and Business.",
   "availability": "Internship wanted: 15 Mar to 13 Aug 2027, in Singapore.",
-  "description": "Tang Yan Sheng, Business Administration student at Singapore Polytechnic, looking for an international trade and business internship from 15 Mar to 13 Aug 2027.",
+  "description": "Tang Yan Sheng, Business Administration student at Singapore Polytechnic, looking for an International Trade and Business internship from 15 Mar to 13 Aug 2027.",
   "cv": "cv/Tang-Yan-Sheng-CV.pdf"
  },
  "about": {
@@ -223,7 +223,8 @@
    "h": 658,
    "title": "Sprigatito with flowers",
    "stage": "Finished · line art",
-   "alt": "Line drawing of a fluffy grass-cat Pokémon with a flower behind its ear, shouting \"rawr!\" among falling petals, beside a bowl of cat food and a bag marked \"cat food\"."
+   "alt": "Line drawing of a fluffy grass-cat Pokémon with a flower behind its ear, shouting \"rawr!\" among falling petals, beside a bowl of cat food and a bag marked \"cat food\".",
+   "side": "left"
   },
   {
    "id": "rifle",
@@ -232,7 +233,8 @@
    "h": 231,
    "title": "Bolt-action rifle study",
    "stage": "Finished · line art",
-   "alt": "Side-on line drawing of a long bolt-action rifle with a wooden stock, black trigger guard and barrel bands."
+   "alt": "Side-on line drawing of a long bolt-action rifle with a wooden stock, black trigger guard and barrel bands.",
+   "side": "left"
   },
   {
    "id": "roblox-commission",
@@ -241,7 +243,8 @@
    "h": 920,
    "title": "Roblox avatar commission",
    "stage": "Commission · flat colour",
-   "alt": "Head of a character with short black hair and large yellow eyes, wearing a grey fur hat with a red star badge in a gold wreath."
+   "alt": "Head of a character with short black hair and large yellow eyes, wearing a grey fur hat with a red star badge in a gold wreath.",
+   "side": "left"
   },
   {
    "id": "butterfly",
@@ -250,7 +253,8 @@
    "h": 535,
    "title": "Butterfly over dark water",
    "stage": "Finished · digital painting",
-   "alt": "A pale glowing butterfly with grey, blue and orange wings over dark navy water patterned with faint spirals."
+   "alt": "A pale glowing butterfly with grey, blue and orange wings over dark navy water patterned with faint spirals.",
+   "side": "right"
   },
   {
    "id": "landscape",
@@ -259,7 +263,8 @@
    "h": 699,
    "title": "Valley landscape",
    "stage": "In progress · line work",
-   "alt": "Line drawing of a mountain valley with a winding river, a twisted tree and a large sun."
+   "alt": "Line drawing of a mountain valley with a winding river, a twisted tree and a large sun.",
+   "side": "right"
   },
   {
    "id": "brush",
@@ -268,7 +273,8 @@
    "h": 843,
    "title": "Character with a giant brush",
    "stage": "In progress · flat colour",
-   "alt": "A cat-eared character in a dark hoodie leaning on an oversized paintbrush among crumpled paper."
+   "alt": "A cat-eared character in a dark hoodie leaning on an oversized paintbrush among crumpled paper.",
+   "side": "right"
   }
  ],
  "books": [

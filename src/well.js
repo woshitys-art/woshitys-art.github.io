@@ -24,6 +24,7 @@ import { makeCat, makeCrates, makeGlobe, makeHat, makePalm, makeRug, makeShip } 
 import { makeBookend, makeCable, makeCans, makeConduit, makeLamp, makeMap, makePolaroids, makeRolls, makeSocket, makeStool } from './clutter.js';
 import './boot.js';
 import { artworks, projects, books } from './data.js';
+import { visitors } from './visitors.js';
 import { SMALL } from './small.js';
 import { makeClock } from './clock.js';
 import { keepsakesAhead, openBook, readyLibrary } from './book.js';
@@ -730,8 +731,17 @@ function startWell() {
   const globe = makeGlobe(), globeHome = globe.ball.rotation.y;
   globe.group.position.set(-0.56, SHH + 0.03, 0.02); globe.group.rotation.y = 0.55; globe.group.scale.setScalar(1.1);
   shelf.add(globe.group);
-  let spun = -1e9;
-  toy(shelf, [0.3, 0.4, 0.3], [-0.56, SHH + 0.23, 0.02], () => { if (performance.now() - spun > 3000) spun = performance.now(); });
+  // A click spins the globe. As it comes to rest it grows a little and the number of visitors shows on it,
+  // turned towards whoever is looking, until it sinks back in.
+  const WHIRL = 4200, SHOWN = 14000;
+  let spun = -1e9, tally = null;
+  function spinGlobe() {
+    if (performance.now() - spun < 3000) return;
+    spun = performance.now(); tally = null;
+    const mine = spun;
+    visitors().then((n) => { if (mine === spun && n !== null) { globe.write(n); tally = Math.max(performance.now(), spun + WHIRL * (reduce ? 0 : 0.86)); } });
+  }
+  toy(shelf, [0.3, 0.4, 0.3], [-0.56, SHH + 0.23, 0.02], spinGlobe);
   if (pile) { const ship = makeShip(); ship.position.set(pile.x, pile.y, 0.03); ship.rotation.y = 0.1; shelf.add(ship); }
   setDown(makeRug(1.15), 0.3, -0.45, 0);
   const crates = makeCrates(['Singapore', 'Da Nang']), hat = makeHat();
@@ -759,8 +769,14 @@ function startWell() {
   onWall(polaroids.group, MathUtils.degToRad(279.6), 0.6, 0.045);
 
   function stepLife(now) {
-    const k = (now - spun) / 4200;
+    const k = (now - spun) / WHIRL;
     if (k < 1.1) { globe.ball.rotation.y = globeHome + (reduce ? 0 : Math.PI * 6 * (1 - Math.pow(1 - Math.min(1, k), 3))); }
+    if (tally !== null) {
+      const on = MathUtils.smoothstep(now, tally, tally + 700) * (1 - MathUtils.smoothstep(now, tally + SHOWN, tally + SHOWN + 900));
+      if (on) globe.count.lookAt(camera.position);
+      globe.show(on); globe.group.scale.setScalar(1.1 * (1 + 0.55 * on));
+      if (now > tally + SHOWN + 900) tally = null;
+    } else if (globe.count.visible) { globe.show(0); globe.group.scale.setScalar(1.1); }
     if (!reduce) { if (cat.step(now)) shelfSpot.shadow.needsUpdate = true; palm.step(now); }       // she lies differently now
   }
 
@@ -1465,7 +1481,7 @@ function startWell() {
   // back from the hallway without a page load: stand where the door walk began
   function roomAgain() {
     if (renderer.getContext().isContextLost()) { location.href = 'index.html#fall-end'; location.reload(); return; }
-    override = null; stage.classList.remove('leaving', 'through'); doorway.material.uniforms.uMix.value = 0;
+    override = null; stage.classList.remove('leaving', 'through'); 
   }
   // The gallery through the doorway. Drawing both rooms for every step is too much for smooth walking, so its
   // page draws it once from each of a few spots on the way to the door, beforehand, and the doorway puts
@@ -1474,17 +1490,41 @@ function startWell() {
   const inDoor = (v) => { v.transformDirection(door.matrixWorld.clone().invert()); return v.set(v.x, v.y, -v.z); };
   const atDoor = (v) => { door.worldToLocal(v); return v.set(v.x, v.y, -v.z); };
   const SHORT = 0.1;                                              // the walk ends this far before the opening, which fills the view from there
+  // Until those are ready, and wherever the gallery opens as a page of its own, ordinary pictures of the first
+  // few stand in, so the doorway never shows anything else. tools/door-still.mjs takes them and prints DOOR.
+  const DOOR = [
+    { d: 9.40173, at: [-3.64661, 2.07, -8.75865], dir: [0.37242, -0.07353, 0.92515], fov: 20.49871, ring: [11.7, 9.4, 14, 5.675] },
+    { d: 3.4, at: [-1.31874, 1.84657, -3.23128], dir: [0.34685, -0.13061, 0.92878], fov: 53.1301, ring: [11.7, 9.4, 14, 5.675] },
+    { d: 2.1, at: [-0.81452, 1.79818, -2.03402], dir: [0.3242, -0.17839, 0.92902], fov: 65, ring: [11.7, 9.4, 14, 5.675] },
+  ];
   const spots = [], hung = { size: '', stamp: 0, job: 0 };        // spots: metres to go. hung: for which window, and when
   const sizeNow = () => `${stage.clientWidth} ${stage.clientHeight}`;
   const picturesHang = () => seamless() && !!hung.size;
+  const eye = new PerspectiveCamera(), tan = (deg) => Math.tan(MathUtils.degToRad(deg / 2));
+  function lookFrom(i, at, dir, fov, aspect) {
+    eye.fov = fov; eye.aspect = aspect; eye.position.set(at.x, at.y, -at.z); eye.updateProjectionMatrix();
+    eye.lookAt(at.x + dir.x, at.y + dir.y, -at.z - dir.z); eye.updateMatrixWorld();
+    doorway.material.uniforms.uFrom.value[i].multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+  }
+  const doorStills = Promise.all(DOOR.map((_, i) => new TextureLoader().loadAsync(`img/door-${i}.webp`))).then((all) => {
+    if (hung.size) return;
+    all.forEach((t, i) => {
+      const { d, at, dir, fov } = DOOR[i], u = doorway.material.uniforms;
+      if (u.uView.value[i]) return;                              // the real one was quicker
+      t.wide = t.image.width; t.high = t.image.height; t.fine = (t.high / tan(fov)) / (finish.size.height / tan(camera.fov));
+      u.uView.value[i] = t; renderer.initTexture(t);
+      lookFrom(i, new Vector3(...at), new Vector3(...dir), fov, 1); u.uRing.value.set(...DOOR[i].ring); spots[i] = d;
+    });
+    if (!up) doorway.material.uniforms.uMix.value = 1;
+  }).catch(() => {});
   async function hangPictures(pause) {
     if (!seamless()) return;
-    const job = ++hung.job, u = doorway.material.uniforms, wanted = sizeNow(), stamp = performance.now(), eye = new PerspectiveCamera(), at = new Vector3(), dir = new Vector3();
+    const job = ++hung.job, u = doorway.material.uniforms, wanted = sizeNow(), stamp = performance.now(), at = new Vector3(), dir = new Vector3();
     pose(1, tmp); door.updateWorldMatrix(true, false);
     const from = atDoor(tmp.pos.clone()), to = atDoor(door.position.clone().setY(LAND_Y)).setZ(-SHORT), far = from.distanceTo(to);
     const list = [far, ...[3.4, 2.1, 1.25, 0.65, 0.25].filter((d) => d < far - 0.5), 0];
     // They are a little wider than the walker's own view, which sways, and a little larger to make up for it.
-    const tan = (deg) => Math.tan(MathUtils.degToRad(deg / 2)), w = stage.clientWidth, h = stage.clientHeight, more = small ? 1.1 : 1.35;
+    const w = stage.clientWidth, h = stage.clientHeight, more = small ? 1.1 : 1.35;
     for (const [i, d] of list.entries()) {
       at.lerpVectors(to, from, d / far);
       const apart = d > 1.9, wide = Math.min(camera.fov + 10, apart ? MathUtils.radToDeg(2 * Math.atan(1.7 / d)) : 180);    // from afar only the door matters
@@ -1492,15 +1532,14 @@ function startWell() {
       const seen = glimpse({ at, dir: dir.normalize(), up: new Vector3(0, 1, 0), fov: wide, size: [Math.round((apart ? Math.min(w, h) : w) * more), Math.round(h * more)], now: stamp });
       if (!seen) return;
       const { width, height } = seen.canvas;
-      eye.fov = wide; eye.aspect = width / height; eye.position.set(at.x, at.y, -at.z); eye.updateProjectionMatrix();
-      eye.lookAt(at.x + dir.x, at.y + dir.y, -at.z - dir.z); eye.updateMatrixWorld();
       let t = u.uView.value[i];
       if (t?.image !== seen.canvas || t.wide !== width || t.high !== height) {
         t?.dispose(); t = u.uView.value[i] = new CanvasTexture(seen.canvas); t.wide = width; t.high = height;
       }
       t.fine = (height / tan(wide)) / (finish.size.height / tan(camera.fov));
       t.needsUpdate = true; renderer.initTexture(t);
-      u.uFrom.value[i].multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse); u.uRing.value.set(...seen.ring);
+      window.doorStill?.(seen.canvas, { d, at: at.toArray(), dir: dir.toArray(), fov: wide, ring: seen.ring });
+      lookFrom(i, at, dir, wide, width / height); u.uRing.value.set(...seen.ring);
       await pause();
       if (job !== hung.job) return;                                // the window has changed meanwhile
     }
@@ -1508,14 +1547,16 @@ function startWell() {
     spots.length = 0; spots.push(...list); Object.assign(hung, { size: wanted, stamp });
   }
   function throughDoor(dt) {
-    if (!override?.through || isCovered() || !picturesHang()) return;
-    const u = doorway.material.uniforms, left = Math.max(0, -SHORT - atDoor(cur.pos.clone()).z);
+    const u = doorway.material.uniforms;
+    if (isCovered() || !spots.length) return;
+    if (pShown < 0.5) { u.uMix.value = 1; return; }               // still on the way down: it is there before anyone sees the door
+    const left = Math.max(0, -SHORT - atDoor(cur.pos.clone()).z);
     let i = spots.findIndex((d) => d <= left); if (i < 0) i = spots.length - 1;
     const share = i ? MathUtils.smoothstep((spots[i - 1] - left) / (spots[i - 1] - spots[i]), 0, 1) : 1;
     // the others only fill in what these two do not show
     u.uShare.value.forEach((_, k, all) => { all[k] = k === i ? Math.max(share, 1e-4) : k === i - 1 ? Math.max(1 - share, 1e-4) : k < spots.length ? 1e-4 : 0; });
     u.uFine.value.forEach((_, k, all) => { if (k < spots.length) all[k] = Math.max(0, Math.log2(u.uView.value[k].fine * (left + 3) / (spots[k] + 3))); });
-    u.uMix.value = Math.min(1, u.uMix.value + dt / 0.9);
+    u.uMix.value = up ? Math.min(1, u.uMix.value + dt / 0.9) : 1;
   }
   // walk to the door and through it
   let atTheDoor = false;

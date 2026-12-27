@@ -6,6 +6,19 @@ const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, 
 const upright = matchMedia('(orientation: portrait)');
 /** A phone on its side: little height, so the layout goes to the edges. Same query as in the CSS. */
 export const sideways = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+// Browsers disagree about how tall a phone held sideways is, above all in full screen, and a page that is too
+// tall loses its bottom edge. So the CSS goes by the height that is really there, looked at again once
+// the turn has settled.
+if (phone) {
+  let tall = 0, settle;
+  const measure = () => {
+    if (innerHeight === tall) return false;
+    tall = innerHeight; root.style.setProperty('--tall', `${tall}px`); return true;
+  };
+  const again = () => { measure(); clearTimeout(settle); settle = setTimeout(() => { if (measure()) dispatchEvent(new Event('resize')); }, 350); };
+  measure();
+  addEventListener('resize', again); document.addEventListener('fullscreenchange', again);
+}
 let refused = false;               // some in-app browsers offer the lock, then say no
 const canTurn = () => phone && !refused && document.fullscreenEnabled && typeof screen.orientation?.lock === 'function';
 

@@ -45,9 +45,9 @@
 .ed-field { display: grid; gap: 6px; width: 100%; }
 .ed-field > span { font-size: 15px; font-weight: 500; }
 .ed-field small { color: var(--muted); font-size: 14px; }
-.ed-field input, .ed-field textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(237, 230, 216, .28); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; resize: vertical; }
-.ed-field input:hover, .ed-field textarea:hover { border-color: rgba(237, 230, 216, .5); }
-.ed-field input:focus, .ed-field textarea:focus { outline: 2px solid var(--amber); outline-offset: 0; border-color: transparent; }
+.ed-field input, .ed-field textarea, .ed-field select { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid rgba(237, 230, 216, .28); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; resize: vertical; }
+.ed-field input:hover, .ed-field textarea:hover, .ed-field select:hover { border-color: rgba(237, 230, 216, .5); }
+.ed-field input:focus, .ed-field textarea:focus, .ed-field select:focus { outline: 2px solid var(--amber); outline-offset: 0; border-color: transparent; }
 .ed-field input[type="color"] { padding: 5px; cursor: pointer; }
 .ed-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
 .ed-pair.three { grid-template-columns: 1fr 1.4fr 1fr; }

@@ -522,7 +522,25 @@ export function makeGlobe() {
   const at = (lon, lat, up) => { const a = MathUtils.degToRad(lon + 180), b = MathUtils.degToRad(lat); return new Vector3(-Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)).multiplyScalar(up); };
   const pin = new Mesh(new SphereGeometry(0.0052, 12, 10), new MeshStandardMaterial({ color: 0xd8372b, roughness: 0.3, emissive: 0x4a0a06 })); pin.position.copy(at(103.8, 1.3, 0.123)); ball.add(pin);
   tilt.add(ball, pins.done()); g.add(tilt);
-  return { group: g, ball };
+  // The visitor counter: a patch of a slightly larger ball, so the figures bend with the globe. It is
+  // measured in degrees round the ball, and the number is made to fit that, so it fits whatever its size.
+  const WIDE = 1.75, HIGH = 0.98, W = 512, Hh = Math.round((W * HIGH) / WIDE);
+  const face = canvasTex(W, Hh, () => {}), count = new Group(); count.position.y = 0.222; count.visible = false;
+  const ink = new MeshBasicMaterial({ map: face, transparent: true, opacity: 0, depthWrite: false });
+  count.add(new Mesh(new SphereGeometry(0.1218, 32, 16, Math.PI / 2 - WIDE / 2, WIDE, Math.PI / 2 - HIGH / 2, HIGH), ink));
+  g.add(count);
+  function write(n) {
+    const c = face.image, p = c.getContext('2d'), text = n.toLocaleString('en');
+    p.clearRect(0, 0, W, Hh);
+    p.beginPath(); p.roundRect(5, 5, W - 10, Hh - 10, 46); p.fillStyle = 'rgba(16,20,26,.94)'; p.fill(); p.lineWidth = 7; p.strokeStyle = '#d9a24a'; p.stroke();
+    p.textAlign = 'center'; p.textBaseline = 'alphabetic'; p.fillStyle = '#ffc266';
+    let size = 158; const font = () => { p.font = `800 ${size}px "Big Shoulders", "Arial Narrow", sans-serif`; };
+    for (font(); p.measureText(text).width > W - 70 && size > 30; size -= 4, font());
+    p.fillText(text, W / 2, 92 + size * 0.36);
+    p.font = '700 74px "Big Shoulders", "Arial Narrow", sans-serif'; p.letterSpacing = '5px'; p.fillStyle = '#ede6d8'; p.fillText(n === 1 ? 'VISITOR' : 'VISITORS', W / 2 + 2, Hh - 34);
+    face.needsUpdate = true;
+  }
+  return { group: g, ball, count, write, show(k) { ink.opacity = k; count.visible = k > 0.004; } };
 }
 
 /** A container ship on a stand, as shipping lines keep in their lobbies. */
