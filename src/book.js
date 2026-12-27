@@ -59,7 +59,8 @@ function box(b, i) {
   w.style.setProperty('--hk', d.h);
   w.style.setProperty('--tk', d.t);
   const spine = el('div', 'face spine');
-  spine.append(el('span', 'st', b.title), el('span', 'sy', b.year));
+  // light that changes as the row moves lies in sheets over the spine and only fades: nothing is repainted
+  spine.append(el('i', 'rim'), el('i', 'rim far'), el('i', 'dim'), el('span', 'st', b.title), el('span', 'sy', b.year));
   // cloth and leather bindings alternate along the shelf
   w.classList.add(Math.abs(i) % 2 ? 'hide' : 'linen');
   w.append(coverFace(b), el('div', 'face back'), spine, el('div', 'face edge'), el('div', 'face top'));
@@ -68,12 +69,13 @@ function box(b, i) {
 
 // what the polished shelf shows under a book: its spine upside down, fading out, and the
 // thin dark line where it stands
-function footing(b, i) {
+function footing(b, i, plain) {
   const d = dims(i), r = el('div', 'refl'), c = el('div', 'contact');
-  r.setAttribute('aria-hidden', 'true');
-  for (const e of [r, c]) { e.style.setProperty('--c', b.color); e.style.setProperty('--tk', d.t); }
+  // a second pair, as wide as the cover, takes over while the book is chosen
+  const all = plain ? [r, c] : [r, c, el('div', 'refl wide'), el('div', 'contact wide')];
+  for (const e of all) { e.setAttribute('aria-hidden', 'true'); e.style.setProperty('--c', b.color); e.style.setProperty('--tk', d.t); }
   r.append(el('span', 'sy', b.year));
-  return [r, c];
+  return all;
 }
 
 function build() {
@@ -81,6 +83,7 @@ function build() {
   paintBindings(dlg);
   dlg.setAttribute('aria-label', 'Certificates and events');
   dlg.innerHTML = `
+    <div class="lib-glow"></div><div class="lib-glow next"></div>
     <div class="lib-lamp" aria-hidden="true"></div>
     <div class="lib-top">
       <button class="lib-back" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Back to the well</span></button>
@@ -172,7 +175,7 @@ function build() {
   });
 
   // wheel and drag along the row
-  let acc = 0, wheelT = 0;
+  let acc = 0, wheelT = 0, sx = 0, down = false;
   row.addEventListener('wheel', (e) => {
     e.preventDefault();
     acc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -180,10 +183,11 @@ function build() {
     if (Math.abs(acc) > 60 && now - wheelT > 140) { select(active + Math.sign(acc)); acc = 0; wheelT = now; }
   }, { passive: false });
   // the gold on the front cover answers to the mouse
+  let foil = 0;
   row.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') track.querySelector('.slot.active')?.style.setProperty('--foil', `${Math.round(15 + (e.clientX / innerWidth) * 70)}%`);
+    if (e.pointerType !== 'mouse' || foil || down) return;
+    foil = requestAnimationFrame(() => { foil = 0; track.querySelector('.slot.active')?.style.setProperty('--foil', `${Math.round(15 + (e.clientX / innerWidth) * 70)}%`); });
   });
-  let sx = 0, down = false;
   row.addEventListener('pointerdown', (e) => { down = true; moved = false; sx = e.clientX; });
   addEventListener('pointermove', (e) => {
     if (!down || view !== 'row') return;
@@ -282,7 +286,7 @@ function fillShelf() {
     f.setAttribute('aria-hidden', 'true');
     f.dataset.k = k;
     const plain = { title: '', year: '', color: FILL[Math.abs(k) % FILL.length] };
-    f.append(...footing(plain, 20 + k), box(plain, 20 + k));
+    f.append(...footing(plain, 20 + k, true), box(plain, 20 + k));
     return f;
   };
   for (let k = 1; k <= 9; k++) { track.prepend(filler(-k)); track.append(filler(k)); }
@@ -312,8 +316,10 @@ function layoutRow() {
     const i = isBook ? bi++ : 20 + +(s.dataset.k || 0);
     const d = dims(i);
     const face = isBook && i === active;
-    const sw = isProp ? H * s.dataset.w + 26 : face ? W + 34 : W * d.t;
-    s.style.width = `${sw}px`;
+    // what the book takes up in the row, and the width of the thing itself, which never changes: only
+    // its place does, so the graphics card can move the whole row without a new layout
+    const sw = isProp ? H * s.dataset.w + 26 : face ? W + 34 : W * d.t, own = isProp ? sw : W * d.t;
+    s.style.width = `${own}px`;
     s.classList.toggle('active', face);
     if (isBook) s.setAttribute('aria-selected', face);
     if (face) cx = x + sw / 2;
@@ -323,7 +329,12 @@ function layoutRow() {
   // the lamp hangs over the chosen book: light falls away with distance from it, and each
   // spine catches it on the side that faces it
   const reach = Math.max(W * 1.15, row.clientWidth * 0.27);
+  // only what can be seen on the way from the old place to the new one takes part
+  const half = row.clientWidth / 2 + W;
   [...track.children].forEach((s, k) => {
+    const to = mid[k] - cx, was = s.at ?? to; s.at = to;
+    s.classList.toggle('away', (to < -half && was < -half) || (to > half && was > half));
+    s.style.transform = `translateX(${mid[k] - parseFloat(s.style.width) / 2}px)`;
     const d = (mid[k] - cx) / reach;
     s.style.setProperty('--lit', (1 / (1 + Math.pow(Math.abs(d), 2.6))).toFixed(3));
     s.style.setProperty('--side', Math.max(-1, Math.min(1, d * 1.6)).toFixed(3));
@@ -337,7 +348,23 @@ function layoutRow() {
   const b = books[active];
   if (!b) return;
   footTitle.textContent = `${b.title} · ${b.year}`;
-  dlg.style.setProperty('--tint', b.color);
+  tintSoon(b.color);
+}
+
+// The room takes on the colour of the chosen book: two sheets of light, one fading over the other,
+// once the row has stopped being scrolled.
+let tint = '', tintT = 0;
+function tintSoon(color) {
+  const [under, next] = dlg.querySelectorAll('.lib-glow');
+  clearTimeout(tintT);
+  if (!tint) { tint = color; under.style.setProperty('--tint', color); next.style.setProperty('--tint', color); return; }
+  tintT = setTimeout(() => {
+    if (tint === color) return;
+    tint = color;
+    const showing = next.classList.contains('on');
+    (showing ? under : next).style.setProperty('--tint', color);
+    next.classList.toggle('on', !showing);
+  }, 130);
 }
 
 function select(i) {

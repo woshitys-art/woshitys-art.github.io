@@ -5,7 +5,7 @@
 // art hallway.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, Mesh, InstancedMesh,
-  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, LatheGeometry,
+  PlaneGeometry, BoxGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, TorusGeometry, RingGeometry, LatheGeometry,
   TubeGeometry, ExtrudeGeometry, BufferGeometry, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
   SpriteMaterial, Sprite, CanvasTexture, TextureLoader, SRGBColorSpace, Object3D, Vector2, Vector3, Euler,
   Quaternion, Matrix4, Raycaster, HemisphereLight, SpotLight, PointLight, Float32BufferAttribute,
@@ -314,6 +314,18 @@ function startWell() {
       }
     });
   }
+
+  // The landing at the top has screens round it too: three rings, with a few slides ahead, clear of the name on the left
+  for (let r = ringCount; r < ringCount + 3; r++) {
+    for (let s = 0; s < PER_RING; s++) slots.push({ ring: r, a: ((s + (r % 2) * 0.5) / PER_RING) * Math.PI * 2, y: FLOOR + 1.62 + r * RING_GAP });
+  }
+  [[-1, 5], [0, 6.5], [1, 5]].forEach(([r, s]) => {
+    const slot = slots.find((o) => o.ring === ringCount + r && Math.abs(o.a - (s / PER_RING) * Math.PI * 2) < 0.21 && !lit.has(o));
+    // not a slide that already hangs in sight
+    const near = [...lit].filter(([o]) => o.ring > ringCount - 6).map(([, v]) => v.src);
+    const sl = lining.find((v) => !near.includes(v.src)) || lining[0];
+    if (slot && sl) lit.set(slot, sl);
+  });
 
   const dummy = new Object3D();
   const place = (o, slot, inset = 0) => {
@@ -991,8 +1003,36 @@ function startWell() {
     scene.add(t);
   }
 
+  // ---------- the landing round the mouth of the well ----------
+  // Visitors arrive standing on it, a few steps from the hole. It lies between two rings of screens
+  const DECK = FLOOR + 1.62 + RING_GAP * 31.5, HOLE = 2.9;
+  {
+    // the wall's own kind of material, drawn from the back like the wall, so there is no new shader to prepare
+    const mat = wall.material.clone();
+    mat.color.setHex(0x8a8780); mat.map = floorTex.map; mat.bumpMap = mat.roughnessMap = floorTex.surf; mat.bumpScale = 0.3;
+    const deck = new Mesh(new RingGeometry(HOLE, R + 0.05, 96, 1), mat);
+    deck.rotation.x = Math.PI / 2; deck.position.y = DECK; deck.receiveShadow = true;
+    // the light strip under the lip spills over the edge and dies away towards the wall
+    const spill = new RingGeometry(HOLE, R, 96, 14), at = spill.attributes.position, tint = [];
+    for (let i = 0; i < at.count; i++) {
+      const d = Math.hypot(at.getX(i), at.getY(i)) - HOLE, k = 0.42 * Math.exp(-d / 0.2) + 0.12 * Math.exp(-d / 0.95);
+      tint.push(k, k * 0.52, k * 0.17);
+    }
+    spill.setAttribute('color', new Float32BufferAttribute(tint, 3));
+    const glow = new Mesh(spill, new MeshBasicMaterial({ map: floorTex.map, vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = DECK + 0.004;
+    const steel = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.6, side: BackSide });
+    const lip = new Mesh(new CylinderGeometry(HOLE, HOLE, 0.34, 96, 1, true), steel);
+    lip.position.y = DECK - 0.17;
+    const skirt = new Mesh(new CylinderGeometry(R - 0.02, R - 0.02, 0.16, 96, 1, true), steel);
+    skirt.position.y = DECK + 0.08;
+    const line = new Mesh(new TorusGeometry(HOLE - 0.01, 0.014, 4, 120), stripMat);
+    line.rotation.x = Math.PI / 2; line.position.y = DECK - 0.03;
+    scene.add(deck, glow, lip, skirt, line);
+  }
+
   // ---------- camera path ----------
-  const TOP = -1.2;
+  const TOP = DECK + EYE;
   const LAND_Y = FLOOR + EYE;
   const SPIN = Math.PI * 3;      // one and a half turns on the way down
   const portrait = () => innerWidth < innerHeight;
@@ -1015,11 +1055,21 @@ function startWell() {
   }
 
   const cur = { pos: new Vector3(), dir: new Vector3(), roll: 0 };
-  // two steps up to the edge of the well and a look straight down, let go of as the fall begins
-  function lookIn(p) {
-    const k = easeInOut(edge) * (1 - MathUtils.smoothstep(p, 0, 0.18)), d = cur.dir;
-    const flat = Math.hypot(d.x, d.z), x = d.x / flat, z = d.z / flat, pitch = Math.atan2(d.y, flat) - 0.36 * k;
-    cur.pos.x += x * 0.6 * k; cur.pos.z += z * 0.6 * k;
+  // Before the fall the visitor stands on the landing: some steps back from the hole, then a walk up
+  // to the edge, a look straight down, and over. `edge` is how far along that is, from 0 to 1.
+  const WALK_MS = 3300, LOOK_MS = 1300, STEP_MS = WALK_MS + LOOK_MS;
+  const BACK = 5.75, BRINK = HOLE + 0.2;   // metres from the middle: where the walk starts and ends
+  const walked = () => stroll(Math.min(1, edge * STEP_MS / WALK_MS));
+  function stand(p) {
+    const h = 1 - MathUtils.smoothstep(p, 0, 0.15), d = cur.dir;
+    const w = walked(), down = MathUtils.smootherstep(edge * STEP_MS, WALK_MS * 0.86, STEP_MS - 150);
+    // the head comes forward over the edge as it looks down
+    const r = MathUtils.lerp(BACK, BRINK, w) - 0.35 * down;
+    const flat = Math.hypot(d.x, d.z), x = d.x / flat, z = d.z / flat;
+    // the eyes follow the hole as it comes nearer
+    const gaze = MathUtils.lerp(MathUtils.lerp(-0.33, -0.55, w), -1.32, down);
+    const pitch = MathUtils.lerp(Math.atan2(d.y, flat), gaze, h);
+    cur.pos.x = MathUtils.lerp(cur.pos.x, -x * r, h); cur.pos.z = MathUtils.lerp(cur.pos.z, -z * r, h);
     d.set(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
   }
   let pTarget = 0, pShown = -1, speed = 0;
@@ -1059,7 +1109,7 @@ function startWell() {
   const fwd = new Vector3(0, 0, -1);
   const rollQ = new Quaternion();
   const gait = makeGait({ off: reduce });
-  let stepped = 0;                // how much of the step to the edge the feet have done
+  let stepped = 0;                // how much of the walk to the edge the feet have done
 
   // after landing the camera drifts a few centimetres with the mouse, always looking at the
   // same place on the far wall; it holds still while something is being dragged or opened
@@ -1089,14 +1139,12 @@ function startWell() {
 
   // the fall plays by itself once started: a click on the button, the scene, a key,
   // or the first scroll down at the top of the page
-  const STEP_MS = 1500;           // first a step up to the edge and a look down
-  let roomReady = false, pace = 1, edge = 0;
+  let roomReady = false, pace = 1, edge = 0;      // edge: how far along the walk to the hole is
   let intro = null;               // { t0 } while the fall plays
   const FALL_MS = 4600;
   function startFall() {
     if (intro || pTarget > 0) return;
-    intro = { step: 0, p: 0, at: performance.now() };
-    edge = 0;
+    intro = { step: edge, p: 0, at: performance.now() };
     document.documentElement.classList.add('falling');
   }
   // on a phone the first tap also turns the screen sideways, and the fall waits for that
@@ -1111,10 +1159,12 @@ function startWell() {
   // and the way back: the same path in reverse, quicker, ending on the opening page
   let rise = null;                // { t0, from } while climbing
   const RISE_MS = 2400;
+  let backed = 0;                 // when the last step back from the edge was drawn
   function startRise() {
     if (rise || override || pTarget === 0) return;
     intro = null;
     rise = { t0: performance.now(), from: pTarget };
+    edge = 1;                     // up through the hole, then back from the edge
     if (reduce) { rise.t0 -= RISE_MS; pShown = 0; }
   }
   document.querySelector('[data-rise]').addEventListener('click', startRise);
@@ -1125,9 +1175,15 @@ function startWell() {
       const t = Math.min(1, (performance.now() - rise.t0) / RISE_MS);
       pTarget = rise.from * (1 - easeInOut(t));
       if (t === 1) {
-        rise = null; pTarget = 0;
+        rise = null; pTarget = 0; backed = performance.now();
+        if (reduce) edge = 0;
         document.documentElement.classList.remove('falling');
       }
+    }
+    if (!intro && !rise && pTarget === 0 && edge > 0) {
+      const now = performance.now();
+      if (pShown < 0.004) edge = Math.max(0, edge - Math.min(now - backed, 100) / (STEP_MS * 0.6));
+      backed = now;
     }
     if (intro) {
       // the fall eases off halfway if the room below is still being prepared
@@ -1251,7 +1307,7 @@ function startWell() {
     };
   })();
   function overlays(p) {
-    const h = (1 - MathUtils.smoothstep(p, 0.02, 0.12)) * (p < 0.2 && intro ? 1 - MathUtils.smoothstep(edge, 0.02, 0.4) : 1);
+    const h = (1 - MathUtils.smoothstep(p, 0.02, 0.12)) * (p < 0.2 && intro ? 1 - MathUtils.smoothstep(edge, 0.01, 0.2) : 1);
     hero.style.opacity = h;
     hero.style.transform = `translateY(${(1 - h) * -30}px)`;
     hero.style.visibility = h < 0.01 ? 'hidden' : '';
@@ -1451,12 +1507,12 @@ function startWell() {
       if (override) {
         stepWalk(dtp * 1000);
       } else {
-        const at = 0.6 * easeInOut(edge);
-        gait.step(at - stepped, dtp, { stride: 0.3, most: edge > 0 ? Math.min(1, (1 - edge) * 5) : 1 });    // two short steps, at rest before the fall
+        const at = (BACK - BRINK) * walked();
+        gait.step(at - stepped, dtp, { stride: 0.66, most: Math.min(1, Math.max(0, 1 - edge * STEP_MS / WALK_MS) * 5) });    // at rest before the look down
         stepped = at;
         pose(pShown, tmp);
         cur.pos.copy(tmp.pos); cur.dir.copy(tmp.dir); cur.roll = tmp.roll;
-        if (edge > 0 && pShown < 0.2) lookIn(pShown);
+        if (pShown < 0.15) stand(pShown);
         if (Math.abs(camera.fov - tmp.fov) > 0.01) { camera.fov = tmp.fov; camera.updateProjectionMatrix(); }
       }
       applyPose(dt);
@@ -1497,7 +1553,7 @@ function startWell() {
       // a narrow beam is a brighter one: aimed at a single slide the light visibly reaches it
       focus += ((aimAt ? 1 : 0) - focus) * kk;
       // from the edge of the well the room is out of sight in the dark, its light included
-      const seen = edge > 0 && intro ? MathUtils.smoothstep(pShown, 0.1, 0.24) : 1;
+      const seen = edge > 0 ? MathUtils.smoothstep(pShown, 0.1, 0.24) : 1;
       dust.visible = seen > 0;
       beam.uniforms.uPower.value = seen * BEAM * lamp * (0.72 + 0.98 * focus);
       beam.uniforms.uFalloff.value = 2.1 + 0.4 * focus;

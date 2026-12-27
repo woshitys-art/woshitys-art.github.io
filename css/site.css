@@ -69,8 +69,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ready .veil { opacity: 0; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
 /* a picture of the opening view, there at once; the real one fades in over it (tools/opening.mjs) */
-.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRogAAABXRUJQVlA4IHwAAABwBACdASooABMAPrFGnEmnI6KhMAqo4BYJaQDOOCm2/yohBz3H59FflxtRQAD+9NGLaevspG09/iojbepUs+8Hp12r+LnCD5ek2N+58br96Qj2xQutHNTb6sXRl/TIVyJe2XlmBz8y8IduspeaR8Ze+3PHgLXT9pGfFAAA) center / cover; pointer-events: none; }
-@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRmwAAABXRUJQVlA4IGAAAACwAwCdASoSABgAPp08l0mloyIhN+gAsBOJZwDPZDJPwo4skHddaAD++l7Ur8KAAQu7nfgZh6aNHWwTZK40VeTBXcwhZHtHgCCyPuDZ/AIS6m10cedQ0yV93ORCJeBAAAA=) center / cover; } }
+.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAADQBACdASooABMAPrVMoEwnJCMiMBVYAOAWiWcAy2gubOCDR+Py50jD9gHIRkOwAAD++uk7r5fy4gh0G+Nkl0HsZNL9ALKV+Z8ztyRQM9IBVszTY4E/pAxm61EnME4JeLJSx6oYGl73gYsQszJlIZ/oL6CnR8H0G20yZheOVz2xd2ioYvMX9IAA) center / cover; pointer-events: none; }
+@media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAADwBACdASoSABgAPrVKoUunJCMhsBgIAOAWiWcAzdH/4B6IHwkaZYwdtN0ttur/EwAA/vhNkVsqCrOtR96apBQ9d+UyxZZWgq0b/pDB2bLLAxRcXC3KJHsllOltbS+yzChDJj8ZPjY6/ML01ckcAjuHuS+JRYdS0mubOt1UAAA=) center / cover; } }
 .ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
 .inside .still, .no3d .still { display: none; }
 html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }
@@ -231,7 +231,7 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 /* the library: row of books, one book, the open book */
 .library { width: 100vw; height: 100svh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: var(--ink);
   background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--tint, #333) 45%, #0d0b09), #070605 80%);
-  transition: background .6s var(--ease); overflow: hidden; display: none; user-select: none; -webkit-user-select: none; }
+  overflow: hidden; display: none; user-select: none; -webkit-user-select: none; }
 .library[open] { display: grid; grid-template-rows: auto auto auto 1fr auto; animation: lib-in .45s var(--ease); }
 .library::backdrop { background: #050403; }
 @keyframes lib-in { from { opacity: 0; transform: scale(1.04); } }
@@ -249,24 +249,25 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .library[data-view="details"] .lib-tabs, .library[data-view="open"] .lib-tabs { display: none; }
 .lib-rail { overflow: hidden; padding: 4px 0 10px; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
 .rail-in { display: flex; gap: 34px; width: max-content; transition: transform .6s var(--ease); }
-.rail-t { font-family: var(--display); font-weight: 600; text-transform: uppercase; font-size: clamp(24px, 3.4vw, 46px); line-height: 1; color: rgba(237, 230, 216, .28); white-space: nowrap; transition: color .4s; }
-.rail-t.on { color: var(--ink); }
-.rail-t:hover { color: var(--muted); }
+.rail-t { font-family: var(--display); font-weight: 600; text-transform: uppercase; font-size: clamp(24px, 3.4vw, 46px); line-height: 1; color: var(--ink); opacity: .28; white-space: nowrap; transition: opacity .4s; }
+.rail-t.on { opacity: 1; }
+.rail-t:hover { opacity: .66; }
 .library[data-view="details"] .lib-rail, .library[data-view="open"] .lib-rail { opacity: .0; pointer-events: none; }
 
 .lib-row { position: relative; overflow: hidden; perspective: 4200px; perspective-origin: 50% 30%; outline: none; cursor: grab; }
 .lib-row:focus-visible { outline: none; }
-.row-in { position: absolute; left: 0; bottom: 22%; display: flex; align-items: flex-end; gap: 4px; height: calc(var(--H) * 1.2); transform-style: preserve-3d; transition: transform .7s var(--ease); }
+.row-in { position: absolute; left: 0; bottom: 22%; height: calc(var(--H) * 1.2); transform-style: preserve-3d; transition: transform .7s var(--ease); }
 .plank { position: absolute; left: 0; right: 0; bottom: calc(22% - 20px); height: 20px; background: linear-gradient(#4a2e18, #22150b); box-shadow: 0 30px 60px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255,255,255,.08); }
 .slot.filler { cursor: default; pointer-events: none; }
 .slot.filler .b3 .spine { background-blend-mode: multiply; }
-.slot { position: relative; height: 100%; flex: none; transform-style: preserve-3d; transition: width .7s var(--ease); cursor: pointer; }
+.slot { position: absolute; left: 0; bottom: 0; height: 100%; transform-style: preserve-3d; transition: transform .7s var(--ease); cursor: pointer; }
+.slot.away { display: none; }
 .slot .b3 { position: absolute; bottom: 0; left: 50%; margin-left: calc(var(--W) / -2); width: var(--W); height: calc(var(--H) * var(--hk)); --T: calc(var(--W) * var(--tk));
   transform-style: preserve-3d; transform: rotateY(90deg); transition: transform .7s var(--ease); }
 .slot:hover .b3 { transform: rotateY(90deg) translateX(0) translateY(-12px); }
 .slot.active .b3 { transform: translateZ(40px) rotateY(-14deg); }
 /* books standing spine-out show only their spine: their covers read as shadow, not as a second book */
-.slot:not(.active) .b3 .front, .slot:not(.active) .b3 .back { background: color-mix(in srgb, var(--c) 22%, #050403); transition: background .5s; }
+.slot:not(.active) .b3 .front, .slot:not(.active) .b3 .back { background: color-mix(in srgb, var(--c) 22%, #050403); }
 .slot:not(.active) .b3 .front > *, .slot:not(.active) .b3 .front::after { visibility: hidden; }
 .slot.active:hover .b3 { transform: translateZ(60px) rotateY(-8deg) translateY(-6px); }
 .library[data-view="details"] .lib-row, .library[data-view="open"] .lib-row,
@@ -328,7 +329,7 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 .pg figure img { max-width: 100%; min-height: 0; flex: 0 1 auto; object-fit: contain; }
 .pg figure .cap { flex: none; text-align: center; }
 .pg .cap { margin: 0; font-size: calc(var(--pw) * .055); color: rgba(29, 26, 22, .6); }
-.pg .slot { flex: 1; display: grid; place-content: center; text-align: center; gap: 6px; border: 2px dashed rgba(29, 26, 22, .28); border-radius: 3px; }
+.pg .slot { position: relative; left: auto; bottom: auto; transition: none; flex: 1; display: grid; place-content: center; text-align: center; gap: 6px; border: 2px dashed rgba(29, 26, 22, .28); border-radius: 3px; }
 .pg .slot span { font-family: var(--display); font-weight: 600; font-size: calc(var(--pw) * .12); text-transform: uppercase; }
 .pg .slot small { font-size: calc(var(--pw) * .048); color: rgba(29, 26, 22, .6); padding: 0 8px; word-break: break-all; }
 .ink { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform: translateZ(30px); pointer-events: none; mix-blend-mode: multiply; }
@@ -367,14 +368,18 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 }
 
 /* ---------- library finish: one lamp overhead, cloth, leather, foil, paper, polished walnut ---------- */
-@property --lit { syntax: '<number>'; inherits: true; initial-value: 1; }
-@property --side { syntax: '<number>'; inherits: true; initial-value: 0; }
+/* --lit and --side say how much lamplight a slot gets and from which side. They jump to their new values; what
+   they drive is opacity, which the graphics card fades by itself, and never a repaint on every frame */
+.library { --lit: 1; --side: 0; }
 .library { --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
   --foil: 40%;
   --gold: linear-gradient(104deg, #a47d42 0%, #d8b877 calc(var(--foil) - 26%), #fff3d2 calc(var(--foil) - 3%), #fffaf0 var(--foil), #e6c98c calc(var(--foil) + 14%), #a07a40 100%);
-  background:
+  background: #0a0705; }
+.lib-glow { position: absolute; inset: 0; pointer-events: none; background:
     radial-gradient(58% 74% at 50% 34%, color-mix(in srgb, var(--tint, #333) 20%, rgba(116, 74, 38, .62)), rgba(58, 36, 20, .34) 48%, transparent 76%),
     radial-gradient(120% 60% at 50% 110%, rgba(0, 0, 0, .8), transparent), #0a0705; }
+.lib-glow.next { opacity: 0; transition: opacity .6s var(--ease); }
+.lib-glow.next.on { opacity: 1; }
 /* the cone of light itself, soft edged, strongest under the lamp */
 .lib-lamp { position: absolute; inset: -40px 0 auto; height: 82%; pointer-events: none; filter: blur(26px); }
 .lib-lamp::before { content: ""; position: absolute; inset: 0; clip-path: polygon(45% 0, 55% 0, 78% 100%, 22% 100%); background: linear-gradient(rgba(255, 196, 124, .3), rgba(255, 178, 104, .1) 45%, transparent 96%); }
@@ -384,17 +389,20 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
 /* bindings. Layers, top to bottom: falling light, rim light, gilt rules, the round of the spine, relief, dye */
 .b3, .tome { --tex: var(--linen); --dye: color-mix(in srgb, var(--c) 74%, #1b110a); }
 .b3.hide, .tome.hide { --tex: var(--hide); }
-.slot { transition: width .7s var(--ease), --lit .7s var(--ease), --side .7s var(--ease); }
 .b3 .spine { background:
-    linear-gradient(rgba(6, 4, 3, calc(.9 * (1 - var(--lit)))), rgba(6, 4, 3, calc(.2 + .76 * (1 - var(--lit)))) 86%, rgba(6, 4, 3, calc(.62 + .36 * (1 - var(--lit)))) 100%),
-    linear-gradient(90deg, rgba(255, 220, 168, calc(.62 * max(0, var(--side)))), transparent 9%),
-    linear-gradient(270deg, rgba(255, 220, 168, calc(.62 * max(0, 0 - var(--side)))), transparent 9%),
     linear-gradient(rgba(255, 228, 184, .5), transparent 1.1%),
     linear-gradient(transparent 6.2%, rgba(222, 188, 118, .8) 6.2% 6.6%, transparent 6.6% 88%, rgba(222, 188, 118, .8) 88% 88.4%, transparent 88.4%),
     linear-gradient(90deg, rgba(0, 0, 0, .58), rgba(0, 0, 0, .12) 17%, rgba(255, 236, 205, .17) calc(46% - 16% * var(--side)), rgba(0, 0, 0, .06) 72%, rgba(0, 0, 0, .58)),
     var(--tex) 0 0 / 128px, var(--dye);
-  background-blend-mode: normal, normal, normal, normal, normal, normal, overlay; box-shadow: none; }
-.slot.filler .b3 .spine { background-blend-mode: normal, normal, normal, normal, normal, normal, overlay; }
+  background-blend-mode: normal, normal, normal, overlay; box-shadow: none; }
+.slot.filler .b3 .spine { background-blend-mode: normal, normal, normal, overlay; }
+.b3 .spine i { position: absolute; inset: 0; transition: opacity .7s var(--ease); }
+.b3 .spine .rim { background: linear-gradient(90deg, rgba(255, 220, 168, .62), transparent 9%); opacity: max(0, var(--side)); }
+.b3 .spine .rim.far { background: linear-gradient(270deg, rgba(255, 220, 168, .62), transparent 9%); opacity: max(0, 0 - var(--side)); }
+/* always a little dark towards the foot; the sheet over it is the lamp going away */
+.b3 .spine .dim { background: linear-gradient(transparent, rgba(6, 4, 3, .2) 86%, rgba(6, 4, 3, .62)); }
+.b3 .spine .dim::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(6, 4, 3, .9), rgba(6, 4, 3, .95) 86%, rgba(6, 4, 3, .947)); opacity: calc(1 - var(--lit)); transition: opacity .7s var(--ease); }
+.b3 .spine::before, .b3 .spine::after, .b3 .spine span { z-index: 1; transition: opacity .7s var(--ease); }
 /* raised bands */
 .b3 .spine::before, .b3 .spine::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; opacity: calc(.25 + .75 * var(--lit));
   background: linear-gradient(rgba(255, 232, 196, .34), rgba(255, 232, 196, .06) 45%, rgba(0, 0, 0, .5)), linear-gradient(90deg, rgba(0, 0, 0, .5), transparent 25% 75%, rgba(0, 0, 0, .5)); box-shadow: 0 2px 3px rgba(0, 0, 0, .4); }
@@ -436,15 +444,15 @@ html.inside .stage:not(.ready) .mask > span { transform: translateY(108%); }
     var(--walnut) 0 0 / 420px 74px, #4a2e1a; }
 .plank::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 17px;
   background: linear-gradient(rgba(255, 222, 172, .55), transparent 2px), radial-gradient(46% 300% at 50% 0, transparent, rgba(6, 4, 3, .88)), linear-gradient(rgba(0, 0, 0, .12), rgba(0, 0, 0, .62)), var(--walnut) 0 0 / 420px 60px, #3a2414; }
-.refl, .slot > .contact { position: absolute; left: 50%; top: 100%; pointer-events: none; --T: calc(var(--W) * var(--tk)); width: var(--T); margin-left: calc(var(--T) / -2); transform: translateZ(calc(var(--W) / 2)); transition: transform .7s var(--ease), width .7s var(--ease), margin .7s var(--ease), opacity .4s; }
+.refl, .slot > .contact { position: absolute; left: 50%; top: 100%; pointer-events: none; --T: calc(var(--W) * var(--tk)); width: var(--T); margin-left: calc(var(--T) / -2); transform: translateZ(calc(var(--W) / 2)); transition: opacity .7s var(--ease); }
 .refl { height: 54px; overflow: hidden; opacity: calc(.12 + .62 * var(--lit)); filter: blur(1.1px);
   background: linear-gradient(90deg, rgba(0, 0, 0, .6), transparent 22%, rgba(255, 232, 196, .16) 46%, transparent 76%, rgba(0, 0, 0, .6)), color-mix(in srgb, var(--c) 66%, #2b190c);
   -webkit-mask-image: linear-gradient(#000, rgba(0, 0, 0, .3) 45%, transparent); mask-image: linear-gradient(#000, rgba(0, 0, 0, .3) 45%, transparent); }
 .refl .sy { position: absolute; left: 0; right: 0; top: 14px; margin: auto; width: 1.2em; font-size: 11px; writing-mode: vertical-rl; transform: scaleX(-1); color: rgba(236, 208, 146, .55); }
 .slot > .contact { height: 9px; margin-top: -2px; background: radial-gradient(56% 100% at 50% 0, rgba(0, 0, 0, .92), rgba(0, 0, 0, .5) 55%, transparent); }
-.slot.active .refl, .slot.active .contact { width: var(--W); margin-left: calc(var(--W) / -2); transform: translateZ(40px) rotateY(-14deg) translateZ(calc(var(--T) / 2)); }
-.slot.active .refl { opacity: .5; } .slot.active .refl .sy { opacity: 0; }
-.slot:not(.active):hover .refl { opacity: .16; } .slot:not(.active):hover .contact { opacity: .4; }
+.refl.wide, .slot > .contact.wide { opacity: 0; width: var(--W); margin-left: calc(var(--W) / -2); transform: translateZ(40px) rotateY(-14deg) translateZ(calc(var(--T) / 2)); }
+.slot.active .refl, .slot.active > .contact { opacity: 0; } .slot.active .refl.wide { opacity: .5; } .slot.active > .contact.wide { opacity: 1; }
+.slot:not(.active):hover .refl:not(.wide) { opacity: .16; } .slot:not(.active):hover .contact:not(.wide) { opacity: .4; }
 .slot.active::after { content: none; }
 
 /* keepsakes between the books: the cat, and something from each trip */
