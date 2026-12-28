@@ -285,7 +285,7 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0, ready }) {
     group.add(b, s);
   });
 
-  // Bastet keeps watch on a bollard. Her picture is fetched when the opening is up
+  // Bastet keeps watch on a bollard. Her picture is fetched once the harbour's are in
   const coat = new MeshBasicMaterial({ transparent: true, alphaTest: 0.4, map: new Texture(), color: new Color(0.34, 0.33, 0.4), fog: false });
   const cat = new Mesh(new PlaneGeometry(1, 1), coat);
   cat.visible = false;
@@ -301,7 +301,7 @@ export function makeQuay({ y, hole, concrete, noise, small, from = 0, ready }) {
   }
   group.add(cat);
 
-  return { group, catComes, loaded: Promise.all([a, b, d]), step(dt) {
+  return { group, catComes, loaded: Promise.all([a, b, d]), at(t) { uTime.value = t; }, step(dt) {
     const t = uTime.value += dt;
     if (!sits) return;
     // she breathes, and flicks an ear, as she does on the shelf

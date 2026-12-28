@@ -69,8 +69,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ready .veil { opacity: 0; }
 .leaving .veil { opacity: 1; transition-duration: .7s; }
 /* a picture of the opening view, there at once; the real one fades in over it (tools/opening.mjs) */
-.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRtoAAABXRUJQVlA4IM4AAAAQBgCdASooABMAPrVOnkynJCKiKrgKAOAWiUAK73D2OTE23jm1oQCCGGiRPRr8cbxX+39nXHcKhxgA/vn554d4kPuUf8Mkl0CT9jMvH+2Zy1Y/Sav34igKnde4Lc6sVBeLGLAShVBmCXGrEDSpGdUvi0LTz2ep4GMKOoeAvosp6IL0Pd4lsVB5RQlAqmmFkVXDoE9gHqjvqw4Nt+RTZTwyUeItZO9xbfIv1NIVANB9XgW2WdHh6s9SncBGaIYjvTxMWP3eyGKwCBejLgAAAA==) center / cover; pointer-events: none; }
+.still { position: absolute; inset: 0; background: url(../img/opening.webp) center / cover, url(data:image/webp;base64,UklGRtoAAABXRUJQVlA4IM4AAAAQBgCdASooABMAPrVOnkynJCKiKrgKAOAWiUAK73D2OTE23jm1oQCCGGiRPRr8cbxX+39nXHcKhxgA/vn554d4kPuUf8Mkl0CT9jMvH+2Zy1Y/Sav34igKnde4Lc6sVBeLGLAShVBmCXGrEDSpGdUvi0LTz2ep4GMKOoeAvosp6IL0Pd4lNytvI/w48JVckUQY6VBQXQ2vHtWTUKhgV9PidW/OcTKZszxUXncIXvJFXLdviUMtqgSiK/YXjl3BVs1I6Ael1Hn8maWIdAAAAA==) center / cover; pointer-events: none; }
 @media (orientation: portrait) { .still { background: url(../img/opening-tall.webp) center / cover, url(data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAAAwBQCdASoSABgAPrVQoEynJKMiKAqo4BaJYwCdIKv87bf4B59mY0SqOcE0TpAno2EcFAD++Gk8Jo2HGTGBidrwoWLWHCoEj3pfOH90w7mXuFW5Om6toQrYowfyscxxu1Hvz7nnV0HkD6gHUppjGrlyDsTmfMCpfAnPXHbHVE5H3qnTrcVli6/aeHBm/y8XGDDwtgAA) center / cover; } }
+.still video { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; }
+.still video.on { opacity: 1; }
 .ready .still { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
 .inside .still, .no3d .still { display: none; }
 html:not(.inside) .stage:not(.ready) .veil { opacity: 0; }

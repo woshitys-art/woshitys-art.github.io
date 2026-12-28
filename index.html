@@ -21,7 +21,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/big-shoulders-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css?v=21b6e2d9">
+<link rel="stylesheet" href="css/site.css?v=2c500292">
 <script>
   // Decide before paint whether the 3D well runs. Without WebGL or with reduced
   // motion the page is the plain version from the first frame.
@@ -45,6 +45,15 @@
       pic.href = innerWidth < innerHeight ? 'img/opening-tall.webp' : 'img/opening.webp'; document.head.appendChild(pic);
       // the harbour in that room: the city, its lights on the water, the ship and the boat
       ['city', 'water', 'craft'].forEach(function (n) { var h = document.createElement('link'); h.rel = 'preload'; h.as = 'image'; h.href = 'img/quay/' + n + '.webp'; document.head.appendChild(h); });
+      // and a film of that view, so the ships are on the move at once. Not for a phone held upright, or where data is short.
+      if (innerWidth > innerHeight && !(navigator.connection && navigator.connection.saveData)) window.film = function () {
+        var v = document.createElement('video');
+        v.muted = v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.tabIndex = -1;
+        v.addEventListener('playing', function () { v.classList.add('on'); });
+        ['webm', 'mp4'].forEach(function (t) { var s = document.createElement('source'); s.src = 'img/opening.' + t; s.type = 'video/' + t; v.appendChild(s); });
+        document.querySelector('.still').appendChild(v);
+        var p = v.play(); if (p) p.catch(function () {});
+      };
       // a press on the button before the script has arrived is kept for it
       addEventListener('click', function (e) { if (!window.wellUp && e.target.closest('[data-start]')) { window.goEarly = true; root.classList.add('going'); } });
     }
@@ -61,7 +70,7 @@
     addEventListener('DOMContentLoaded', plainPage);
   })();
 </script>
-<link rel="modulepreload" href="js/well.js?v=3e40a0f7">
+<link rel="modulepreload" href="js/well.js?v=95f0c52c">
 <link rel="modulepreload" href="js/shared-OXIGJYGY.js">
 </head>
 <body class="page-well">
@@ -84,6 +93,7 @@
       <canvas id="well" aria-hidden="true"></canvas>
       <div class="veil" aria-hidden="true"></div>
       <div class="still" aria-hidden="true"></div>
+      <script>window.film && film();</script>
 
       <div class="hero">
         <h1><span class="mask" style="--i:0"><span data-text="site.first">Tang</span></span> <span class="mask" style="--i:1"><span data-text="site.last">Yan Sheng</span></span></h1>
@@ -235,6 +245,6 @@
   <p>Set in Big Shoulders Display and IBM Plex Sans (<a href="fonts/LICENSES.txt">SIL Open Font License</a>).</p>
 </footer>
 
-<script type="module" src="js/well.js?v=3e40a0f7" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
+<script type="module" src="js/well.js?v=95f0c52c" onerror="document.documentElement.classList.remove('is3d', 'plain-open');document.documentElement.classList.add('no3d')"></script>
 </body>
 </html>

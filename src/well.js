@@ -1031,6 +1031,7 @@ function startWell() {
   const frozen = new URLSearchParams(location.search).get('still');      // ?still=12 holds the harbour at 12 seconds, for tools/opening.mjs
   const quay = makeQuay({ y: DECK, hole: HOLE, concrete: floorTex, noise, small, from: +frozen || 0, ready: (t) => renderer.initTexture(t) });
   scene.add(quay.group);
+  if (frozen !== null) window.harbourAt = quay.at;
   {
     const steel = new MeshStandardMaterial({ color: 0x23272c, roughness: 0.5, metalness: 0.6, side: BackSide });
     const lip = new Mesh(new CylinderGeometry(HOLE, HOLE, 0.34, 96, 1, true), steel);
@@ -1761,10 +1762,18 @@ function startWell() {
   addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (hung.size && hung.size !== sizeNow() && !override && !isCovered()) hangPictures(unhurried); }, 500); });
   whileCalm(() => (pShown > 0.002 && pShown < 0.98) || !!(rise || override || flying || bookFly || tapeFly || drag));
   if (upFront) prepare('art.html');
+  // Until then a film of this very view plays (`.still` in index.html). The harbour goes on from where it has got to.
+  function takeOver() {
+    const film = document.querySelector('.still video');
+    if (!film?.classList.contains('on') || frozen !== null) return;
+    quay.at(film.currentTime);
+    setTimeout(() => film.remove(), 1500);
+  }
   // at the top a slow connection does not hold the view back: screens light up as slides arrive
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // but the city across the water has to be there; the still picture stands in for it meanwhile
   const shore = atTop ? Promise.race([quay.loaded, wait(15000)]) : null;
+  shore?.then(quay.catComes);
   const enough = upFront ? [opening.then(() => wait(2500)), wait(15000)] : [atTop ? opening.then(() => wait(250)) : wait(4000), wait(4000)];
   Promise.all([shore, Promise.race([Promise.all(loads), ...enough])]).then(async () => {
     readScroll();
@@ -1773,7 +1782,7 @@ function startWell() {
       if ((isBuilding() || seamless()) && !picturesHang()) await Promise.race([galleryIn, wait(5000)]);
       behindStill(false);
     }
-    requestAnimationFrame((t) => { last = alive = t; up = true; frame(t); stage.classList.add('ready'); prepareRoom?.(); quay.catComes(); Promise.all(loads).then(otherSlides); if (wanted) begin(); });
+    requestAnimationFrame((t) => { last = alive = t; up = true; takeOver(); frame(t); stage.classList.add('ready'); prepareRoom?.(); Promise.all(loads).then(otherSlides); if (wanted) begin(); });
   });
 }
 
